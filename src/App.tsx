@@ -136,6 +136,7 @@ const DraggableEmployee = ({
 
   const style = transform ? {
     transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    zIndex: 100,
   } : undefined;
 
   const [showStatusMenu, setShowStatusMenu] = useState(false);
@@ -145,6 +146,30 @@ const DraggableEmployee = ({
     'Reserva', 'SESMT', 'Férias', 'Abandono', 'Outros', 'INSS', 'Inativo'
   ];
 
+  if (compact) {
+    return (
+      <div 
+        ref={setNodeRef}
+        style={style}
+        {...listeners}
+        {...attributes}
+        className={cn(
+          "w-full h-full flex flex-col items-center justify-center p-0.5 rounded border transition-all cursor-grab active:cursor-grabbing",
+          isDragging ? "opacity-30 scale-95" : "opacity-100",
+          isOverlay && "opacity-80 shadow-lg border-emerald-500 z-50",
+          employee.role === 'Motorista' ? "bg-blue-50 border-blue-200" : "bg-emerald-50 border-emerald-200"
+        )}
+      >
+        <span className="text-[10px] font-black text-slate-900 leading-none tracking-tighter">
+          {employee.matricula}
+        </span>
+        <span className="text-[7px] font-bold text-slate-500 uppercase truncate w-full text-center mt-0.5">
+          {employee.name.split(' ')[0]}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div 
       ref={setNodeRef}
@@ -153,7 +178,7 @@ const DraggableEmployee = ({
       {...attributes}
       className={cn(
         "relative flex items-center justify-between bg-white border rounded shadow-sm cursor-grab active:cursor-grabbing hover:border-emerald-400 transition-colors group",
-        compact ? "p-1 mb-0.5" : "p-1.5",
+        "p-1.5",
         isDragging && "opacity-30",
         isOverlay && "opacity-80 shadow-lg border-emerald-500 z-50"
       )}
@@ -313,9 +338,11 @@ export default function App() {
       return;
     }
 
-    // Check if dropped on a sector
+    // Check if dropped on a sector slot
     if (overId.startsWith('sector-')) {
-      const sectorId = overId.replace('sector-', '');
+      const parts = overId.split('-');
+      const sectorId = parts[1];
+      const slotType = parts[2]; // 'driver' or 'col'
       const employee = employees.find(e => e.id === employeeId);
       if (!employee) return;
 
@@ -330,15 +357,20 @@ export default function App() {
         // Add to new assignment
         return cleaned.map(a => {
           if (a.sectorId === sectorId) {
-            if (employee.role === 'Motorista') {
+            if (slotType === 'driver' && employee.role === 'Motorista') {
               return { ...a, driverId: employeeId };
-            } else {
-              // Check limit
-              const sector = sectors.find(s => s.id === sectorId);
-              if (sector && a.collectorIds.length >= sector.requiredCollectors + 2) { // Allow some buffer
-                return a;
+            } else if (slotType === 'col' && employee.role === 'Coletor') {
+              const colIndex = parseInt(parts[3]);
+              const newCollectors = [...a.collectorIds];
+              
+              // If dropping on a specific slot that already has someone, we could swap or just append
+              // For now, let's keep it simple: if the slot is empty or we're just adding
+              if (!newCollectors.includes(employeeId)) {
+                if (newCollectors.length < 4) {
+                  newCollectors.push(employeeId);
+                }
               }
-              return { ...a, collectorIds: [...a.collectorIds, employeeId] };
+              return { ...a, collectorIds: newCollectors };
             }
           }
           return a;
@@ -870,93 +902,139 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Grid of Sectors */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {sectors.filter(s => s.shift === currentShift).map(sector => {
-                    const assignment = assignments.find(a => a.sectorId === sector.id);
-                    const driver = employees.find(e => e.id === assignment?.driverId);
-                    const collectors = (assignment?.collectorIds || []).map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
-                    const vehicle = vehicles[sectors.indexOf(sector) % vehicles.length] || { prefix: 'S/V' };
+                {/* Grid of Sectors - Table Format */}
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
+                  <div className="min-w-[1000px]">
+                    {/* Table Header */}
+                    <div className="grid grid-cols-[60px_120px_120px_1fr] bg-slate-100 text-slate-800 text-[10px] font-black uppercase tracking-wider text-center border-b border-slate-300">
+                      <div className="py-3 border-r border-slate-300 flex items-center justify-center">Nº SETOR</div>
+                      <div className="grid grid-cols-2 border-r border-slate-300 bg-slate-200/50">
+                        <div className="col-span-2 border-b border-slate-300 py-1">Nº VEÍCULO</div>
+                        <div className="py-1 border-r border-slate-300">ESCALA</div>
+                        <div className="py-1">SUBST.</div>
+                      </div>
+                      <div className="grid grid-cols-5 border-r border-slate-300 bg-slate-200/50">
+                        <div className="col-span-5 border-b border-slate-300 py-1">MATRÍCULA COLABORADOR</div>
+                        <div className="py-1 border-r border-slate-300">MOT.</div>
+                        <div className="py-1 border-r border-slate-300">COL. 1</div>
+                        <div className="py-1 border-r border-slate-300">COL. 2</div>
+                        <div className="py-1 border-r border-slate-300">COL. 3</div>
+                        <div className="py-1">COL. 4</div>
+                      </div>
+                      <div className="py-3 flex items-center justify-center">STATUS</div>
+                    </div>
 
-                    return (
-                      <DroppableContainer 
-                        key={sector.id} 
-                        id={`sector-${sector.id}`}
-                        className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col"
-                      >
-                        <div className="bg-slate-50 p-2.5 border-b border-slate-200 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 bg-slate-900 text-white rounded flex items-center justify-center font-black text-xs">
-                              {sector.name.split(' ').pop()}
+                    {/* Table Rows */}
+                    <div className="divide-y divide-slate-200">
+                      {sectors.filter(s => s.shift === currentShift).map(sector => {
+                        const assignment = assignments.find(a => a.sectorId === sector.id);
+                        const driver = employees.find(e => e.id === assignment?.driverId);
+                        const collectors = (assignment?.collectorIds || []).map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
+                        
+                        return (
+                          <div key={sector.id} className="grid grid-cols-[60px_120px_120px_1fr] hover:bg-slate-50 transition-colors group">
+                            {/* Sector Number */}
+                            <div className="flex items-center justify-center font-black text-slate-800 border-r border-slate-100 bg-slate-50/30">
+                              {sector.name.replace(/\D/g, '') || sector.name}
                             </div>
-                            <div>
-                              <h3 className="text-xs font-bold truncate max-w-[100px]">{sector.name}</h3>
-                              <select 
-                                className="text-[9px] font-mono font-bold text-emerald-600 bg-transparent border-none outline-none cursor-pointer p-0 h-auto min-h-0"
-                                value={assignment?.vehicleId || ''}
-                                onChange={(e) => {
-                                  const vId = e.target.value;
-                                  setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, vehicleId: vId || null } : a));
-                                }}
+
+                            {/* Vehicles */}
+                            <div className="grid grid-cols-2 border-r border-slate-100">
+                              <div className="border-r border-slate-100 p-1 flex items-center justify-center">
+                                <select 
+                                  className="w-full text-[10px] font-mono font-black text-emerald-700 bg-transparent border-none outline-none cursor-pointer text-center"
+                                  value={assignment?.vehicleId || ''}
+                                  onChange={(e) => {
+                                    const vId = e.target.value;
+                                    setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, vehicleId: vId || null } : a));
+                                  }}
+                                >
+                                  <option value="">---</option>
+                                  {vehicles.map(v => (
+                                    <option key={v.id} value={v.id}>{v.prefix}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="p-1 flex items-center justify-center">
+                                <select 
+                                  className="w-full text-[10px] font-mono font-black text-orange-600 bg-transparent border-none outline-none cursor-pointer text-center"
+                                  value={assignment?.substituteVehicleId || ''}
+                                  onChange={(e) => {
+                                    const vId = e.target.value;
+                                    setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, substituteVehicleId: vId || null } : a));
+                                  }}
+                                >
+                                  <option value="">---</option>
+                                  {vehicles.map(v => (
+                                    <option key={v.id} value={v.id}>{v.prefix}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Employees Slots */}
+                            <div className="grid grid-cols-5 border-r border-slate-100">
+                              {/* Driver Slot */}
+                              <DroppableContainer 
+                                id={`sector-${sector.id}-driver`}
+                                className="border-r border-slate-100 p-1 min-h-[44px] flex items-center justify-center"
                               >
-                                <option value="">S/V</option>
-                                {vehicles.map(v => (
-                                  <option key={v.id} value={v.id}>{v.prefix}</option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <span className={cn(
-                              "text-[10px] font-black block",
-                              collectors.length < sector.requiredCollectors ? "text-orange-600" : "text-emerald-600"
-                            )}>
-                              {collectors.length}/{sector.requiredCollectors}
-                            </span>
-                            <span className="text-[8px] font-bold text-slate-400 uppercase">COL</span>
-                          </div>
-                        </div>
-
-                        <div className="p-2 space-y-2">
-                          {/* Driver Slot */}
-                          <div className={cn(
-                            "min-h-[40px] border border-dashed rounded-lg flex items-center justify-center p-1",
-                            driver ? "border-transparent bg-blue-50/30" : "border-slate-200 bg-slate-50/50"
-                          )}>
-                            {driver ? (
-                              <DraggableEmployee 
-                                employee={driver} 
-                                onStatusChange={handleStatusChange}
-                              />
-                            ) : (
-                              <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Motorista</span>
-                            )}
-                          </div>
-
-                          {/* Collectors Slot */}
-                          <div className={cn(
-                            "min-h-[80px] border border-dashed rounded-lg p-1 space-y-1",
-                            collectors.length > 0 ? "border-transparent bg-emerald-50/30" : "border-slate-200 bg-slate-50/50"
-                          )}>
-                            {collectors.length > 0 ? (
-                              collectors.map(c => (
-                                <div key={c.id}>
+                                {driver ? (
                                   <DraggableEmployee 
-                                    employee={c} 
+                                    employee={driver} 
+                                    compact={true}
                                     onStatusChange={handleStatusChange}
                                   />
-                                </div>
-                              ))
-                            ) : (
-                              <div className="h-full flex items-center justify-center py-4">
-                                <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Coletores</span>
-                              </div>
-                            )}
+                                ) : (
+                                  <div className="w-full h-full border border-dashed border-slate-200 rounded flex items-center justify-center bg-slate-50/50">
+                                    <span className="text-[8px] font-bold text-slate-300 uppercase">MOT</span>
+                                  </div>
+                                )}
+                              </DroppableContainer>
+
+                              {/* Collector Slots 1-4 */}
+                              {[0, 1, 2, 3].map(index => {
+                                const collector = collectors[index];
+                                return (
+                                  <DroppableContainer 
+                                    key={index}
+                                    id={`sector-${sector.id}-col-${index}`}
+                                    className={cn(
+                                      "p-1 min-h-[44px] flex items-center justify-center",
+                                      index < 3 ? "border-r border-slate-100" : ""
+                                    )}
+                                  >
+                                    {collector ? (
+                                      <DraggableEmployee 
+                                        employee={collector} 
+                                        compact={true}
+                                        onStatusChange={handleStatusChange}
+                                      />
+                                    ) : (
+                                      <div className="w-full h-full border border-dashed border-slate-200 rounded flex items-center justify-center bg-slate-50/50">
+                                        <span className="text-[8px] font-bold text-slate-300 uppercase">COL {index + 1}</span>
+                                      </div>
+                                    )}
+                                  </DroppableContainer>
+                                );
+                              })}
+                            </div>
+
+                            {/* Row Status / Actions */}
+                            <div className="flex items-center justify-center gap-2 p-2">
+                              <div className={cn(
+                                "w-2 h-2 rounded-full",
+                                (driver && collectors.length >= sector.requiredCollectors) ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-orange-400"
+                              )} />
+                              <span className="text-[9px] font-black text-slate-400 uppercase">
+                                {collectors.length}/{sector.requiredCollectors}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </DroppableContainer>
-                    );
-                  })}
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>

@@ -1,0 +1,5 @@
+{
+  "name": "Solurb Escala",
+  "description": "Sistema de controle de escala para coleta de resíduos sólidos com interface drag-and-drop.",
+  "requestFramePermissions": []
+}

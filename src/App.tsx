@@ -1,0 +1,1072 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  DndContext, 
+  DragOverlay, 
+  closestCorners, 
+  KeyboardSensor, 
+  PointerSensor, 
+  useSensor, 
+  useSensors,
+  DragStartEvent,
+  DragOverEvent,
+  DragEndEvent,
+  defaultDropAnimationSideEffects
+} from '@dnd-kit/core';
+import { 
+  arrayMove, 
+  SortableContext, 
+  sortableKeyboardCoordinates, 
+  verticalListSortingStrategy 
+} from '@dnd-kit/sortable';
+import { 
+  Users, 
+  Truck, 
+  MapPin, 
+  LayoutDashboard, 
+  Settings, 
+  Plus, 
+  Search,
+  ChevronRight,
+  ChevronDown,
+  UserPlus,
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Menu,
+  X
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { Employee, Sector, Vehicle, Assignment, EmployeeStatus, EmployeeRole } from './types';
+import { cn } from './lib/utils';
+
+// --- Mock Data ---
+const INITIAL_EMPLOYEES: Employee[] = [
+  { id: '1', name: 'EDMILSON MACEDO PEREIRA', matricula: '1233', role: 'Coletor', status: 'Reserva' },
+  { id: '2', name: 'CARLOS ROBERTO DA SILVA SANTANA', matricula: '1978', role: 'Coletor', status: 'Reserva' },
+  { id: '3', name: 'COSME FERREIRA DA SILVA', matricula: '2959', role: 'Coletor', status: 'Reserva' },
+  { id: '4', name: 'ELTON AUGUSTO PEREIRA', matricula: '5209', role: 'Coletor', status: 'Reserva' },
+  { id: '5', name: 'JEOVANE DE SOUZA CARVALHO', matricula: '5395', role: 'Coletor', status: 'Reserva' },
+  { id: '6', name: 'MOTORISTA TESTE 1', matricula: '558', role: 'Motorista', status: 'Reserva' },
+  { id: '7', name: 'MOTORISTA TESTE 2', matricula: '10558', role: 'Motorista', status: 'Reserva' },
+];
+
+const INITIAL_SECTORS: Sector[] = [
+  { id: 's1', name: 'Setor 1', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's2', name: 'Setor 2', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's3', name: 'Setor 3', type: 'COLETA 1', shift: '2', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's4', name: 'Setor 4', type: 'COLETA 1', shift: '2', requiredCollectors: 3, requiredDrivers: 1 },
+];
+
+const INITIAL_VEHICLES: Vehicle[] = [
+  { id: 'v1', prefix: '1.1.9.03' },
+  { id: 'v2', prefix: '1.1.9.02' },
+  { id: 'v3', prefix: '1.1.6.32' },
+  { id: 'v4', prefix: '1.1.6.27' },
+];
+
+// --- Components ---
+
+const StatusBadge = ({ status }: { status: EmployeeStatus }) => {
+  const colors: Record<EmployeeStatus, string> = {
+    'Escalado': 'bg-green-100 text-green-800 border-green-200',
+    'Falta': 'bg-red-100 text-red-800 border-red-200',
+    'Declaração': 'bg-blue-100 text-blue-800 border-blue-200',
+    'Atestado': 'bg-purple-100 text-purple-800 border-purple-200',
+    'Suspenso': 'bg-orange-100 text-orange-800 border-orange-200',
+    'Reserva': 'bg-gray-100 text-gray-800 border-gray-200',
+    'SESMT': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    'Férias': 'bg-teal-100 text-teal-800 border-teal-200',
+    'Abandono': 'bg-black text-white border-gray-800',
+    'Outros': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+    'INSS': 'bg-pink-100 text-pink-800 border-pink-200',
+  };
+
+  return (
+    <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider whitespace-nowrap", colors[status])}>
+      {status}
+    </span>
+  );
+};
+
+const StatusZone = ({ status, count }: { status: EmployeeStatus, count: number }) => {
+  return (
+    <div 
+      id={`status-${status}`}
+      className={cn(
+        "p-2 border border-dashed rounded-lg flex flex-col items-center justify-center gap-1 transition-all hover:bg-slate-50",
+        "border-slate-200 bg-white"
+      )}
+    >
+      <StatusBadge status={status} />
+      <span className="text-[10px] font-black text-slate-400">{count}</span>
+    </div>
+  );
+};
+
+const DraggableEmployee = ({ 
+  employee, 
+  isOverlay = false, 
+  compact = false,
+  onStatusChange
+}: { 
+  employee: Employee, 
+  isOverlay?: boolean, 
+  compact?: boolean,
+  onStatusChange?: (id: string, status: EmployeeStatus) => void
+}) => {
+  const [showStatusMenu, setShowStatusMenu] = useState(false);
+
+  const statuses: EmployeeStatus[] = [
+    'Escalado', 'Falta', 'Declaração', 'Atestado', 'Suspenso', 
+    'Reserva', 'SESMT', 'Férias', 'Abandono', 'Outros', 'INSS'
+  ];
+
+  return (
+    <div 
+      className={cn(
+        "relative flex items-center justify-between bg-white border rounded shadow-sm cursor-grab active:cursor-grabbing hover:border-emerald-400 transition-colors group",
+        compact ? "p-1.5 mb-1" : "p-2",
+        isOverlay && "opacity-80 shadow-lg border-emerald-500"
+      )}
+    >
+      <div className="flex flex-col overflow-hidden min-w-0 flex-1">
+        <span className={cn("font-bold text-slate-900 truncate leading-tight", compact ? "text-[10px]" : "text-xs")}>
+          {employee.name}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <span className={cn("font-mono text-slate-500", compact ? "text-[8px]" : "text-[10px]")}>
+            #{employee.matricula}
+          </span>
+          <span className={cn(
+            "font-black px-1 rounded uppercase tracking-tighter", 
+            compact ? "text-[7px]" : "text-[9px]",
+            employee.role === 'Motorista' ? 'bg-blue-50 text-blue-700' : 'bg-orange-50 text-orange-700'
+          )}>
+            {compact ? employee.role[0] : employee.role}
+          </span>
+        </div>
+      </div>
+      
+      <div className="flex items-center gap-1 ml-1">
+        <div className="relative">
+          <button 
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowStatusMenu(!showStatusMenu);
+            }}
+            className="hover:opacity-80 transition-opacity"
+          >
+            <StatusBadge status={employee.status} />
+          </button>
+
+          {showStatusMenu && (
+            <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl p-1 grid grid-cols-2 gap-1 min-w-[200px]">
+              {statuses.map(s => (
+                <button
+                  key={s}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStatusChange?.(employee.id, s);
+                    setShowStatusMenu(false);
+                  }}
+                  className={cn(
+                    "px-2 py-1 text-[9px] font-bold rounded text-left hover:bg-slate-50",
+                    employee.status === s ? "bg-slate-100 text-emerald-700" : "text-slate-600"
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default function App() {
+  const [employees, setEmployees] = useState<Employee[]>(INITIAL_EMPLOYEES);
+  const [sectors, setSectors] = useState<Sector[]>(INITIAL_SECTORS);
+  const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
+  const [targetReserve, setTargetReserve] = useState(10);
+  const [assignments, setAssignments] = useState<Assignment[]>(
+    INITIAL_SECTORS.map(s => ({
+      sectorId: s.id,
+      vehicleId: null,
+      substituteVehicleId: null,
+      driverId: null,
+      collectorIds: []
+    }))
+  );
+  
+  const [activeTab, setActiveTab] = useState<'escala' | 'gestao' | 'resumo'>('escala');
+  const [currentShift, setCurrentShift] = useState<'1' | '2'>('1');
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState<EmployeeRole | 'Todos'>('Todos');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // CRUD State
+  const [isAddingEmployee, setIsAddingEmployee] = useState(false);
+  const [isAddingSector, setIsAddingSector] = useState(false);
+  const [isAddingVehicle, setIsAddingVehicle] = useState(false);
+
+  const [newEmployee, setNewEmployee] = useState({ name: '', matricula: '', role: 'Coletor' as EmployeeRole });
+  const [newSector, setNewSector] = useState({ name: '', type: 'COLETA 1', shift: '1' as '1' | '2', requiredCollectors: 3, requiredDrivers: 1 });
+  const [newVehicle, setNewVehicle] = useState({ prefix: '' });
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const activeEmployee = useMemo(() => 
+    employees.find(e => e.id === activeId), 
+    [activeId, employees]
+  );
+
+  const filteredEmployees = useMemo(() => {
+    // Only show employees that are NOT assigned to any sector
+    const assignedIds = assignments.flatMap(a => [a.driverId, ...a.collectorIds].filter(Boolean));
+    return employees.filter(e => 
+      !assignedIds.includes(e.id) && 
+      (roleFilter === 'Todos' || e.role === roleFilter) &&
+      (e.name.toLowerCase().includes(searchTerm.toLowerCase()) || e.matricula.includes(searchTerm))
+    );
+  }, [employees, assignments, searchTerm, roleFilter]);
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(event.active.id as string);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveId(null);
+
+    if (!over) return;
+
+    const employeeId = active.id as string;
+    const overId = over.id as string;
+
+    // Logic to move employee to a sector or back to pool
+    if (overId === 'pool') {
+      // Remove from any assignment
+      setAssignments(prev => prev.map(a => ({
+        ...a,
+        driverId: a.driverId === employeeId ? null : a.driverId,
+        collectorIds: a.collectorIds.filter(id => id !== employeeId)
+      })));
+      // Update status to Reserva
+      setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Reserva' } : e));
+      return;
+    }
+
+    // Check if dropped on a status zone
+    if (overId.startsWith('status-')) {
+      const newStatus = overId.replace('status-', '') as EmployeeStatus;
+      handleStatusChange(employeeId, newStatus);
+      return;
+    }
+
+    // Check if dropped on a sector
+    if (overId.startsWith('sector-')) {
+      const sectorId = overId.replace('sector-', '');
+      const employee = employees.find(e => e.id === employeeId);
+      if (!employee) return;
+
+      setAssignments(prev => {
+        // Remove from previous assignment
+        const cleaned = prev.map(a => ({
+          ...a,
+          driverId: a.driverId === employeeId ? null : a.driverId,
+          collectorIds: a.collectorIds.filter(id => id !== employeeId)
+        }));
+
+        // Add to new assignment
+        return cleaned.map(a => {
+          if (a.sectorId === sectorId) {
+            if (employee.role === 'Motorista') {
+              return { ...a, driverId: employeeId };
+            } else {
+              // Check limit
+              const sector = sectors.find(s => s.id === sectorId);
+              if (sector && a.collectorIds.length >= sector.requiredCollectors + 2) { // Allow some buffer
+                return a;
+              }
+              return { ...a, collectorIds: [...a.collectorIds, employeeId] };
+            }
+          }
+          return a;
+        });
+      });
+
+      // Update status to Escalado
+      setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Escalado' } : e));
+    }
+  };
+
+  const handleStatusChange = (employeeId: string, newStatus: EmployeeStatus) => {
+    setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: newStatus } : e));
+    // If status is not Escalado or Reserva, remove from assignments
+    if (newStatus !== 'Escalado' && newStatus !== 'Reserva') {
+      setAssignments(prev => prev.map(a => ({
+        ...a,
+        driverId: a.driverId === employeeId ? null : a.driverId,
+        collectorIds: a.collectorIds.filter(id => id !== employeeId)
+      })));
+    }
+  };
+
+  const addEmployee = () => {
+    if (!newEmployee.name || !newEmployee.matricula) return;
+    const id = Math.random().toString(36).substr(2, 9);
+    setEmployees(prev => [...prev, { ...newEmployee, id, status: 'Reserva' }]);
+    setNewEmployee({ name: '', matricula: '', role: 'Coletor' });
+    setIsAddingEmployee(false);
+  };
+
+  const addSector = () => {
+    if (!newSector.name) return;
+    const id = 's' + Math.random().toString(36).substr(2, 5);
+    setSectors(prev => [...prev, { ...newSector, id }]);
+    setAssignments(prev => [...prev, { sectorId: id, vehicleId: null, substituteVehicleId: null, driverId: null, collectorIds: [] }]);
+    setNewSector({ name: '', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 });
+    setIsAddingSector(false);
+  };
+
+  const addVehicle = () => {
+    if (!newVehicle.prefix) return;
+    const id = 'v' + Math.random().toString(36).substr(2, 5);
+    setVehicles(prev => [...prev, { ...newVehicle, id }]);
+    setNewVehicle({ prefix: '' });
+    setIsAddingVehicle(false);
+  };
+
+  const deleteEmployee = (id: string) => {
+    setEmployees(prev => prev.filter(e => e.id !== id));
+    setAssignments(prev => prev.map(a => ({
+      ...a,
+      driverId: a.driverId === id ? null : a.driverId,
+      collectorIds: a.collectorIds.filter(cid => cid !== id)
+    })));
+  };
+
+  const deleteSector = (id: string) => {
+    setSectors(prev => prev.filter(s => s.id !== id));
+    setAssignments(prev => prev.filter(a => a.sectorId !== id));
+  };
+
+  const deleteVehicle = (id: string) => {
+    setVehicles(prev => prev.filter(v => v.id !== id));
+  };
+
+  const stats = useMemo(() => {
+    const counts: Record<EmployeeStatus, number> = {
+      'Escalado': 0, 'Falta': 0, 'Declaração': 0, 'Atestado': 0, 'Suspenso': 0,
+      'Reserva': 0, 'SESMT': 0, 'Férias': 0, 'Abandono': 0, 'Outros': 0, 'INSS': 0
+    };
+    employees.forEach(e => counts[e.status]++);
+    
+    const totalAtivos = counts['Escalado'] + counts['Falta'] + counts['Declaração'] + counts['Atestado'] + counts['Suspenso'] + counts['Reserva'] + counts['SESMT'];
+    const totalInativos = counts['Férias'] + counts['Abandono'] + counts['Outros'] + counts['INSS'];
+    
+    const motoristas = employees.filter(e => e.role === 'Motorista');
+    const coletores = employees.filter(e => e.role === 'Coletor');
+
+    return { counts, totalAtivos, totalInativos, motoristas: motoristas.length, coletores: coletores.length };
+  }, [employees]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-inner">
+              S
+            </div>
+            <div>
+              <h1 className="text-lg font-bold leading-tight tracking-tight">SOLURB</h1>
+              <p className="text-[10px] text-slate-500 font-medium uppercase tracking-widest">Escala de Coleta</p>
+            </div>
+          </div>
+
+          {/* Desktop Nav */}
+          <nav className="hidden md:flex items-center gap-1">
+            <button 
+              onClick={() => setActiveTab('escala')}
+              className={cn(
+                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
+                activeTab === 'escala' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              <Users size={18} /> Escala
+            </button>
+            <button 
+              onClick={() => setActiveTab('resumo')}
+              className={cn(
+                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
+                activeTab === 'resumo' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              <LayoutDashboard size={18} /> Resumo
+            </button>
+            <button 
+              onClick={() => setActiveTab('gestao')}
+              className={cn(
+                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
+                activeTab === 'gestao' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              <Settings size={18} /> Gestão
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-4">
+            <div className="hidden sm:flex flex-col items-end">
+              <span className="text-xs font-bold">{format(new Date(), "dd 'de' MMMM, yyyy", { locale: ptBR })}</span>
+              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">Período Noturno</span>
+            </div>
+            <button 
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+            >
+              {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Menu */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden bg-white border-b border-slate-200 p-4 space-y-2 animate-in slide-in-from-top duration-200">
+          <button 
+            onClick={() => { setActiveTab('escala'); setIsMobileMenuOpen(false); }}
+            className={cn("w-full px-4 py-3 rounded-lg text-left font-bold flex items-center gap-3", activeTab === 'escala' ? "bg-emerald-50 text-emerald-700" : "text-slate-600")}
+          >
+            <Users size={20} /> Escala Diária
+          </button>
+          <button 
+            onClick={() => { setActiveTab('resumo'); setIsMobileMenuOpen(false); }}
+            className={cn("w-full px-4 py-3 rounded-lg text-left font-bold flex items-center gap-3", activeTab === 'resumo' ? "bg-emerald-50 text-emerald-700" : "text-slate-600")}
+          >
+            <LayoutDashboard size={20} /> Resumo Geral
+          </button>
+          <button 
+            onClick={() => { setActiveTab('gestao'); setIsMobileMenuOpen(false); }}
+            className={cn("w-full px-4 py-3 rounded-lg text-left font-bold flex items-center gap-3", activeTab === 'gestao' ? "bg-emerald-50 text-emerald-700" : "text-slate-600")}
+          >
+            <Settings size={20} /> Configurações
+          </button>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-hidden flex flex-col md:flex-row">
+        {activeTab === 'escala' && (
+          <DndContext 
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+          >
+            {/* Left Sidebar: Employee Pool - Now more compact */}
+            <aside className="w-full md:w-72 bg-white border-r border-slate-200 flex flex-col h-[45vh] md:h-auto">
+              <div className="p-3 border-b border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-xs flex items-center gap-2 text-slate-700">
+                    <UserPlus size={14} className="text-emerald-600" /> 
+                    Pool
+                  </h2>
+                  <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full">
+                    {filteredEmployees.length}
+                  </span>
+                </div>
+                
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
+                    <input 
+                      type="text" 
+                      placeholder="Filtrar..."
+                      className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-emerald-500 outline-none"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                  </div>
+                  
+                  <div className="flex gap-1">
+                    {['Todos', 'Motorista', 'Coletor'].map((role) => (
+                      <button
+                        key={role}
+                        onClick={() => setRoleFilter(role as any)}
+                        className={cn(
+                          "flex-1 py-1 rounded text-[9px] font-bold border transition-all",
+                          roleFilter === role 
+                            ? "bg-emerald-600 border-emerald-600 text-white shadow-sm" 
+                            : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                        )}
+                      >
+                        {role}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div id="pool" className="flex-1 overflow-y-auto p-2 space-y-1 bg-slate-50/30">
+                {filteredEmployees.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-slate-400 text-center px-2">
+                    <Users size={24} className="mb-1 opacity-20" />
+                    <p className="text-[10px] font-medium">Vazio</p>
+                  </div>
+                ) : (
+                  filteredEmployees.map(emp => (
+                    <div key={emp.id} id={emp.id}>
+                      <DraggableEmployee 
+                        employee={emp} 
+                        compact={true} 
+                        onStatusChange={handleStatusChange}
+                      />
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Status Zones */}
+              <div className="p-2 border-t border-slate-100 bg-slate-50/50">
+                <p className="text-[9px] font-black text-slate-400 uppercase mb-2 px-1">Zonas de Status (Arraste aqui)</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <StatusZone status="Falta" count={stats.counts['Falta']} />
+                  <StatusZone status="Atestado" count={stats.counts['Atestado']} />
+                  <StatusZone status="Declaração" count={stats.counts['Declaração']} />
+                  <StatusZone status="Suspenso" count={stats.counts['Suspenso']} />
+                  <StatusZone status="INSS" count={stats.counts['INSS']} />
+                  <StatusZone status="SESMT" count={stats.counts['SESMT']} />
+                </div>
+              </div>
+            </aside>
+
+            {/* Center: Scale Board - Now taking more space */}
+            <section className="flex-1 overflow-y-auto p-3 md:p-5 bg-slate-100/50">
+              <div className="max-w-6xl mx-auto space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-4">
+                    <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
+                      <MapPin className="text-emerald-600" size={20} /> ESCALA DIÁRIA
+                    </h2>
+                    <div className="flex bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm">
+                      <button 
+                        onClick={() => setCurrentShift('1')}
+                        className={cn(
+                          "px-3 py-1 rounded text-[10px] font-black transition-all",
+                          currentShift === '1' ? "bg-emerald-600 text-white" : "text-slate-500 hover:bg-slate-50"
+                        )}
+                      >
+                        1º HORÁRIO
+                      </button>
+                      <button 
+                        onClick={() => setCurrentShift('2')}
+                        className={cn(
+                          "px-3 py-1 rounded text-[10px] font-black transition-all",
+                          currentShift === '2' ? "bg-emerald-600 text-white" : "text-slate-500 hover:bg-slate-50"
+                        )}
+                      >
+                        2º HORÁRIO
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={() => setAssignments(prev => prev.map(a => ({ ...a, driverId: null, collectorIds: [] })))}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold shadow-sm hover:bg-slate-50"
+                    >
+                      Limpar
+                    </button>
+                    <button className="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg text-[10px] font-bold shadow-md hover:bg-emerald-700">
+                      Salvar
+                    </button>
+                  </div>
+                </div>
+
+                {/* Grid of Sectors */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {sectors.filter(s => s.shift === currentShift).map(sector => {
+                    const assignment = assignments.find(a => a.sectorId === sector.id);
+                    const driver = employees.find(e => e.id === assignment?.driverId);
+                    const collectors = assignment?.collectorIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
+                    const vehicle = vehicles[sectors.indexOf(sector) % vehicles.length] || { prefix: 'S/V' };
+
+                    return (
+                      <div 
+                        key={sector.id} 
+                        id={`sector-${sector.id}`}
+                        className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col"
+                      >
+                        <div className="bg-slate-50 p-2.5 border-b border-slate-200 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 bg-slate-900 text-white rounded flex items-center justify-center font-black text-xs">
+                              {sector.name.split(' ').pop()}
+                            </div>
+                            <div>
+                              <h3 className="text-xs font-bold truncate max-w-[100px]">{sector.name}</h3>
+                              <select 
+                                className="text-[9px] font-mono font-bold text-emerald-600 bg-transparent border-none outline-none cursor-pointer p-0 h-auto min-h-0"
+                                value={assignment?.vehicleId || ''}
+                                onChange={(e) => {
+                                  const vId = e.target.value;
+                                  setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, vehicleId: vId || null } : a));
+                                }}
+                              >
+                                <option value="">S/V</option>
+                                {vehicles.map(v => (
+                                  <option key={v.id} value={v.id}>{v.prefix}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <span className={cn(
+                              "text-[10px] font-black block",
+                              collectors.length < sector.requiredCollectors ? "text-orange-600" : "text-emerald-600"
+                            )}>
+                              {collectors.length}/{sector.requiredCollectors}
+                            </span>
+                            <span className="text-[8px] font-bold text-slate-400 uppercase">COL</span>
+                          </div>
+                        </div>
+
+                        <div className="p-2 space-y-2">
+                          {/* Driver Slot */}
+                          <div className={cn(
+                            "min-h-[40px] border border-dashed rounded-lg flex items-center justify-center p-1",
+                            driver ? "border-transparent bg-blue-50/30" : "border-slate-200 bg-slate-50/50"
+                          )}>
+                            {driver ? (
+                              <DraggableEmployee 
+                                employee={driver} 
+                                onStatusChange={handleStatusChange}
+                              />
+                            ) : (
+                              <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Motorista</span>
+                            )}
+                          </div>
+
+                          {/* Collectors Slot */}
+                          <div className={cn(
+                            "min-h-[80px] border border-dashed rounded-lg p-1 space-y-1",
+                            collectors.length > 0 ? "border-transparent bg-emerald-50/30" : "border-slate-200 bg-slate-50/50"
+                          )}>
+                            {collectors.length > 0 ? (
+                              collectors.map(c => (
+                                <div key={c.id}>
+                                  <DraggableEmployee 
+                                    employee={c} 
+                                    onStatusChange={handleStatusChange}
+                                  />
+                                </div>
+                              ))
+                            ) : (
+                              <div className="h-full flex items-center justify-center py-4">
+                                <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Coletores</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <DragOverlay dropAnimation={{
+              sideEffects: defaultDropAnimationSideEffects({
+                styles: {
+                  active: {
+                    opacity: '0.5',
+                  },
+                },
+              }),
+            }}>
+              {activeEmployee ? (
+                <DraggableEmployee 
+                  employee={activeEmployee} 
+                  isOverlay 
+                  compact={filteredEmployees.some(e => e.id === activeId)}
+                />
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        )}
+
+        {activeTab === 'resumo' && (
+          <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50">
+            <div className="max-w-6xl mx-auto space-y-8">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-black tracking-tight">RESUMO DOS COLABORADORES</h2>
+                <div className="flex items-center gap-2">
+                  <div className="px-4 py-2 bg-white border border-slate-200 rounded-xl shadow-sm">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Efetivo Total</span>
+                    <span className="text-lg font-black">{employees.length}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Ativos Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="bg-emerald-600 p-4 text-white">
+                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
+                      <CheckCircle2 size={18} /> Ativos
+                    </h3>
+                  </div>
+                  <div className="p-4 space-y-3">
+                    {[
+                      { label: 'Escalados', count: stats.counts['Escalado'], color: 'text-emerald-600' },
+                      { label: 'Faltas', count: stats.counts['Falta'], color: 'text-red-600' },
+                      { label: 'Declaração', count: stats.counts['Declaração'], color: 'text-blue-600' },
+                      { label: 'Atestado', count: stats.counts['Atestado'], color: 'text-purple-600' },
+                      { label: 'Suspensos', count: stats.counts['Suspenso'], color: 'text-orange-600' },
+                      { label: 'Reserva', count: stats.counts['Reserva'], color: 'text-slate-600' },
+                      { label: 'SESMT', count: stats.counts['SESMT'], color: 'text-yellow-600' },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
+                        <span className="text-xs font-bold text-slate-500">{item.label}</span>
+                        <span className={cn("text-sm font-black", item.color)}>{item.count}</span>
+                      </div>
+                    ))}
+                    <div className="pt-2 mt-2 border-t-2 border-slate-100 flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-900">Total Ativo</span>
+                      <span className="text-lg font-black text-emerald-700">{stats.totalAtivos}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Inativos Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="bg-slate-900 p-4 text-white">
+                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
+                      <AlertCircle size={18} /> Inativos
+                    </h3>
+                  </div>
+                  <div className="p-4 space-y-3">
+                    {[
+                      { label: 'Férias', count: stats.counts['Férias'] },
+                      { label: 'Abandono', count: stats.counts['Abandono'] },
+                      { label: 'Outros', count: stats.counts['Outros'] },
+                      { label: 'INSS', count: stats.counts['INSS'] },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
+                        <span className="text-xs font-bold text-slate-500">{item.label}</span>
+                        <span className="text-sm font-black text-slate-900">{item.count}</span>
+                      </div>
+                    ))}
+                    <div className="pt-2 mt-2 border-t-2 border-slate-100 flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-900">Total Inativo</span>
+                      <span className="text-lg font-black text-slate-900">{stats.totalInativos}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Resumo do Dia Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="bg-blue-600 p-4 text-white">
+                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
+                      <Clock size={18} /> Resumo do Dia
+                    </h3>
+                  </div>
+                  <div className="p-4 space-y-6">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
+                        <span className="text-[10px] font-black text-blue-400 uppercase block mb-1">Motoristas</span>
+                        <span className="text-2xl font-black text-blue-700">{stats.motoristas}</span>
+                      </div>
+                      <div className="p-4 bg-orange-50 rounded-xl border border-orange-100">
+                        <span className="text-[10px] font-black text-orange-400 uppercase block mb-1">Coletores</span>
+                        <span className="text-2xl font-black text-orange-700">{stats.coletores}</span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-slate-900 rounded-xl text-white">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">Status da Escala</span>
+                        <span className={cn(
+                          "text-[9px] font-black px-2 py-0.5 rounded-full uppercase",
+                          stats.counts['Reserva'] >= targetReserve ? "bg-emerald-500" : "bg-red-500"
+                        )}>
+                          {stats.counts['Reserva'] >= targetReserve ? "Otimizado" : "Déficit"}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium leading-relaxed">
+                        A escala possui <span className="text-emerald-400 font-bold">{stats.counts['Reserva']}</span> em reserva. 
+                        A meta é <span className="text-blue-400 font-bold">{targetReserve}</span>.
+                        {stats.counts['Reserva'] < targetReserve 
+                          ? ` Faltam ${targetReserve - stats.counts['Reserva']} para a meta. Recomendado contratar.` 
+                          : " Cobertura de reserva garantida."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'gestao' && (
+          <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50">
+            <div className="max-w-5xl mx-auto space-y-8">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-black tracking-tight">GESTÃO DO SISTEMA</h2>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Configurações Gerais */}
+                <div className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                  <h3 className="font-bold text-sm uppercase tracking-widest flex items-center gap-2 mb-4">
+                    <Settings size={16} className="text-slate-600" /> Configurações de Escala
+                  </h3>
+                  <div className="flex items-center gap-6">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-black text-slate-400 uppercase">Meta de Reserva Técnica</label>
+                      <div className="flex items-center gap-2">
+                        <input 
+                          type="number" 
+                          className="w-24 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                          value={targetReserve}
+                          onChange={e => setTargetReserve(parseInt(e.target.value) || 0)}
+                        />
+                        <span className="text-xs text-slate-500">Colaboradores</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Employees Management */}
+                <div className="lg:col-span-2 space-y-6">
+                  <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                    <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                      <h3 className="font-bold text-sm uppercase tracking-widest flex items-center gap-2">
+                        <Users size={16} className="text-emerald-600" /> Colaboradores
+                      </h3>
+                      <button 
+                        onClick={() => setIsAddingEmployee(true)}
+                        className="p-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-all"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                    
+                    {isAddingEmployee && (
+                      <div className="p-4 bg-emerald-50 border-b border-emerald-100 animate-in fade-in slide-in-from-top-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <input 
+                            type="text" 
+                            placeholder="Nome Completo"
+                            className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                            value={newEmployee.name}
+                            onChange={e => setNewEmployee({...newEmployee, name: e.target.value})}
+                          />
+                          <input 
+                            type="text" 
+                            placeholder="Matrícula"
+                            className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                            value={newEmployee.matricula}
+                            onChange={e => setNewEmployee({...newEmployee, matricula: e.target.value})}
+                          />
+                          <select 
+                            className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                            value={newEmployee.role}
+                            onChange={e => setNewEmployee({...newEmployee, role: e.target.value as EmployeeRole})}
+                          >
+                            <option value="Coletor">Coletor</option>
+                            <option value="Motorista">Motorista</option>
+                          </select>
+                        </div>
+                        <div className="flex justify-end gap-2 mt-3">
+                          <button onClick={() => setIsAddingEmployee(false)} className="px-3 py-1.5 text-xs font-bold text-slate-500">Cancelar</button>
+                          <button onClick={addEmployee} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold">Adicionar</button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/50">
+                            <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase">Matrícula</th>
+                            <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase">Nome</th>
+                            <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase">Função</th>
+                            <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase text-right">Ações</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {employees.map(emp => (
+                            <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
+                              <td className="px-4 py-3 text-xs font-mono font-bold text-slate-500">{emp.matricula}</td>
+                              <td className="px-4 py-3 text-xs font-bold">{emp.name}</td>
+                              <td className="px-4 py-3 text-xs font-medium text-slate-600">{emp.role}</td>
+                              <td className="px-4 py-3 text-right">
+                                <button onClick={() => deleteEmployee(emp.id)} className="text-slate-300 hover:text-red-500 transition-colors">
+                                  <X size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sectors & Vehicles Management */}
+                <div className="space-y-6">
+                  {/* Sectors */}
+                  <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                    <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                      <h3 className="font-bold text-sm uppercase tracking-widest flex items-center gap-2">
+                        <MapPin size={16} className="text-blue-600" /> Setores
+                      </h3>
+                      <button 
+                        onClick={() => setIsAddingSector(true)}
+                        className="p-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+
+                    {isAddingSector && (
+                      <div className="p-4 bg-blue-50 border-b border-blue-100 space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <input 
+                            type="text" 
+                            placeholder="Nome do Setor"
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.name}
+                            onChange={e => setNewSector({...newSector, name: e.target.value})}
+                          />
+                          <select 
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.shift}
+                            onChange={e => setNewSector({...newSector, shift: e.target.value as '1' | '2'})}
+                          >
+                            <option value="1">1º Horário</option>
+                            <option value="2">2º Horário</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input 
+                            type="number" 
+                            placeholder="Qtd Coletores"
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.requiredCollectors}
+                            onChange={e => setNewSector({...newSector, requiredCollectors: parseInt(e.target.value) || 0})}
+                          />
+                          <input 
+                            type="number" 
+                            placeholder="Qtd Motoristas"
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.requiredDrivers}
+                            onChange={e => setNewSector({...newSector, requiredDrivers: parseInt(e.target.value) || 0})}
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button onClick={() => setIsAddingSector(false)} className="px-3 py-1.5 text-xs font-bold text-slate-500">Cancelar</button>
+                          <button onClick={addSector} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Adicionar</button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="max-h-[300px] overflow-y-auto">
+                      {sectors.map(s => (
+                        <div key={s.id} className="p-3 border-b border-slate-50 flex items-center justify-between hover:bg-slate-50">
+                          <div>
+                            <p className="text-xs font-bold">{s.name}</p>
+                            <p className="text-[10px] text-slate-500 font-medium">{s.shift}º Horário | {s.requiredCollectors} COL / {s.requiredDrivers} MOT</p>
+                          </div>
+                          <button onClick={() => deleteSector(s.id)} className="text-slate-300 hover:text-red-500">
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Vehicles */}
+                  <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                    <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                      <h3 className="font-bold text-sm uppercase tracking-widest flex items-center gap-2">
+                        <Truck size={16} className="text-orange-600" /> Veículos
+                      </h3>
+                      <button 
+                        onClick={() => setIsAddingVehicle(true)}
+                        className="p-1.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-all"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+
+                    {isAddingVehicle && (
+                      <div className="p-4 bg-orange-50 border-b border-orange-100 space-y-3">
+                        <input 
+                          type="text" 
+                          placeholder="Prefixo (ex: 1.1.9.05)"
+                          className="w-full px-3 py-2 bg-white border border-orange-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-orange-500"
+                          value={newVehicle.prefix}
+                          onChange={e => setNewVehicle({...newVehicle, prefix: e.target.value})}
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button onClick={() => setIsAddingVehicle(false)} className="px-3 py-1.5 text-xs font-bold text-slate-500">Cancelar</button>
+                          <button onClick={addVehicle} className="px-3 py-1.5 bg-orange-600 text-white rounded-lg text-xs font-bold">Adicionar</button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="max-h-[300px] overflow-y-auto">
+                      {vehicles.map(v => (
+                        <div key={v.id} className="p-3 border-b border-slate-50 flex items-center justify-between hover:bg-slate-50">
+                          <p className="text-xs font-mono font-bold text-slate-700">{v.prefix}</p>
+                          <button onClick={() => deleteVehicle(v.id)} className="text-slate-300 hover:text-red-500">
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Footer / Mobile Quick Stats */}
+      <footer className="bg-white border-t border-slate-200 p-3 md:hidden">
+        <div className="flex items-center justify-around">
+          <div className="text-center">
+            <span className="text-[9px] font-black text-slate-400 uppercase block">Ativos</span>
+            <span className="text-sm font-black text-emerald-600">{stats.totalAtivos}</span>
+          </div>
+          <div className="w-px h-6 bg-slate-100" />
+          <div className="text-center">
+            <span className="text-[9px] font-black text-slate-400 uppercase block">Reserva</span>
+            <span className="text-sm font-black text-blue-600">{stats.counts['Reserva']}</span>
+          </div>
+          <div className="w-px h-6 bg-slate-100" />
+          <div className="text-center">
+            <span className="text-[9px] font-black text-slate-400 uppercase block">Faltas</span>
+            <span className="text-sm font-black text-red-600">{stats.counts['Falta']}</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

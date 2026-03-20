@@ -35,29 +35,36 @@ import {
   CheckCircle2,
   Clock,
   Menu,
-  X
+  X,
+  Calendar,
+  Printer,
+  PieChart
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Employee, Sector, Vehicle, Assignment, EmployeeStatus, EmployeeRole, DailyScale } from './types';
+import { Employee, Sector, Vehicle, Assignment, EmployeeStatus, EmployeeRole, DailyScale, ColetaType } from './types';
 import { cn } from './lib/utils';
 
 // --- Mock Data ---
 const INITIAL_EMPLOYEES: Employee[] = [
-  { id: '1', name: 'EDMILSON MACEDO PEREIRA', matricula: '1233', role: 'Coletor', status: 'Reserva' },
-  { id: '2', name: 'CARLOS ROBERTO DA SILVA SANTANA', matricula: '1978', role: 'Coletor', status: 'Reserva' },
-  { id: '3', name: 'COSME FERREIRA DA SILVA', matricula: '2959', role: 'Coletor', status: 'Reserva' },
-  { id: '4', name: 'ELTON AUGUSTO PEREIRA', matricula: '5209', role: 'Coletor', status: 'Reserva' },
-  { id: '5', name: 'JEOVANE DE SOUZA CARVALHO', matricula: '5395', role: 'Coletor', status: 'Reserva' },
-  { id: '6', name: 'MOTORISTA TESTE 1', matricula: '558', role: 'Motorista', status: 'Reserva' },
-  { id: '7', name: 'MOTORISTA TESTE 2', matricula: '10558', role: 'Motorista', status: 'Reserva' },
+  { id: '1', name: 'EDMILSON MACEDO PEREIRA', matricula: '1233', role: 'Coletor', status: 'Reserva', coletaType: 'COLETA 1' },
+  { id: '2', name: 'CARLOS ROBERTO DA SILVA SANTANA', matricula: '1978', role: 'Coletor', status: 'Reserva', coletaType: 'COLETA 1' },
+  { id: '3', name: 'COSME FERREIRA DA SILVA', matricula: '2959', role: 'Coletor', status: 'Reserva', coletaType: 'COLETA 1' },
+  { id: '4', name: 'ELTON AUGUSTO PEREIRA', matricula: '5209', role: 'Coletor', status: 'Reserva', coletaType: 'COLETA 2' },
+  { id: '5', name: 'JEOVANE DE SOUZA CARVALHO', matricula: '5395', role: 'Coletor', status: 'Reserva', coletaType: 'COLETA 2' },
+  { id: '6', name: 'MOTORISTA TESTE 1', matricula: '558', role: 'Motorista', status: 'Reserva', coletaType: 'COLETA 1' },
+  { id: '7', name: 'MOTORISTA TESTE 2', matricula: '10558', role: 'Motorista', status: 'Reserva', coletaType: 'COLETA 2' },
 ];
 
 const INITIAL_SECTORS: Sector[] = [
-  { id: 's1', name: 'Setor 1', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 },
-  { id: 's2', name: 'Setor 2', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 },
-  { id: 's3', name: 'Setor 3', type: 'COLETA 1', shift: '2', requiredCollectors: 3, requiredDrivers: 1 },
-  { id: 's4', name: 'Setor 4', type: 'COLETA 1', shift: '2', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's1', name: 'Setor 1', type: 'COLETA 1', period: 'Diurno', schedule: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's2', name: 'Setor 2', type: 'COLETA 1', period: 'Diurno', schedule: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's3', name: 'Setor 3', type: 'COLETA 1', period: 'Diurno', schedule: '2', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's4', name: 'Setor 4', type: 'COLETA 1', period: 'Diurno', schedule: '2', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's5', name: 'Setor 5', type: 'COLETA 1', period: 'Noturno', schedule: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's6', name: 'Setor 6', type: 'COLETA 1', period: 'Noturno', schedule: '1', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's7', name: 'Setor 7', type: 'COLETA 1', period: 'Noturno', schedule: '2', requiredCollectors: 3, requiredDrivers: 1 },
+  { id: 's8', name: 'Setor 8', type: 'COLETA 1', period: 'Noturno', schedule: '2', requiredCollectors: 3, requiredDrivers: 1 },
 ];
 
 const INITIAL_VEHICLES: Vehicle[] = [
@@ -110,10 +117,18 @@ const StatusZone = ({ status, count, active, onClick }: { status: EmployeeStatus
   );
 };
 
-const DroppableContainer = ({ id, children, className }: { id: string, children: React.ReactNode, className?: string, key?: React.Key }) => {
+const DroppableContainer = ({ id, children, className, onClick }: { id: string, children: React.ReactNode, className?: string, onClick?: () => void }) => {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
-    <div ref={setNodeRef} className={cn(className, isOver && "ring-2 ring-emerald-500 ring-inset")}>
+    <div 
+      ref={setNodeRef} 
+      onClick={onClick}
+      className={cn(
+        "transition-colors min-h-[1.5rem]",
+        isOver ? "bg-blue-50" : "bg-white",
+        className
+      )}
+    >
       {children}
     </div>
   );
@@ -122,53 +137,25 @@ const DroppableContainer = ({ id, children, className }: { id: string, children:
 const DraggableEmployee = ({ 
   employee, 
   isOverlay = false, 
-  compact = false,
-  onStatusChange
+  onRemove,
+  selectedEmployeeId,
+  onClick
 }: { 
   employee: Employee, 
   isOverlay?: boolean, 
-  compact?: boolean,
-  onStatusChange?: (id: string, status: EmployeeStatus) => void
+  onRemove?: () => void,
+  selectedEmployeeId?: string | null,
+  onClick?: () => void
 }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: employee.id,
+    data: employee
   });
 
   const style = transform ? {
     transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
     zIndex: 100,
   } : undefined;
-
-  const [showStatusMenu, setShowStatusMenu] = useState(false);
-
-  const statuses: EmployeeStatus[] = [
-    'Escalado', 'Falta', 'Declaração', 'Atestado', 'Suspenso', 
-    'Reserva', 'SESMT', 'Férias', 'Abandono', 'Outros', 'INSS', 'Inativo'
-  ];
-
-  if (compact) {
-    return (
-      <div 
-        ref={setNodeRef}
-        style={style}
-        {...listeners}
-        {...attributes}
-        className={cn(
-          "w-full h-full flex flex-col items-center justify-center p-0.5 rounded border transition-all cursor-grab active:cursor-grabbing",
-          isDragging ? "opacity-30 scale-95" : "opacity-100",
-          isOverlay && "opacity-80 shadow-lg border-emerald-500 z-50",
-          employee.role === 'Motorista' ? "bg-blue-50 border-blue-200" : "bg-emerald-50 border-emerald-200"
-        )}
-      >
-        <span className="text-[10px] font-black text-slate-900 leading-none tracking-tighter">
-          {employee.matricula}
-        </span>
-        <span className="text-[7px] font-bold text-slate-500 uppercase truncate w-full text-center mt-0.5">
-          {employee.name.split(' ')[0]}
-        </span>
-      </div>
-    );
-  }
 
   return (
     <div 
@@ -177,62 +164,72 @@ const DraggableEmployee = ({
       {...listeners}
       {...attributes}
       className={cn(
-        "relative flex items-center justify-between bg-white border rounded shadow-sm cursor-grab active:cursor-grabbing hover:border-emerald-400 transition-colors group",
-        "p-1.5",
-        isDragging && "opacity-30",
-        isOverlay && "opacity-80 shadow-lg border-emerald-500 z-50"
+        "w-full h-full flex items-center justify-center font-mono text-[11px] font-bold cursor-grab active:cursor-grabbing relative group",
+        isDragging ? "opacity-0" : "opacity-100",
+        isOverlay && "opacity-100 bg-white border border-black z-50 shadow-lg",
+        employee.status === 'Falta' ? 'text-red-600' : 'text-black',
+        employee.id === selectedEmployeeId && "bg-emerald-100 ring-2 ring-emerald-500 z-20"
       )}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
     >
-      <div className="flex flex-col overflow-hidden min-w-0 flex-1">
-        <span className={cn("font-black text-slate-900 truncate leading-tight", compact ? "text-[11px]" : "text-xs")}>
-          {employee.matricula}
-        </span>
-        <div className="flex items-center gap-1">
-          <span className={cn("font-bold text-slate-500 truncate", compact ? "text-[8px]" : "text-[9px]")}>
-            {employee.name}
-          </span>
-          <span className={cn(
-            "font-black px-1 rounded uppercase tracking-tighter shrink-0", 
-            compact ? "text-[6px]" : "text-[8px]",
-            employee.role === 'Motorista' ? 'bg-blue-50 text-blue-700' : 'bg-orange-50 text-orange-700'
-          )}>
-            {compact ? employee.role[0] : employee.role}
-          </span>
-        </div>
+      {employee.matricula}
+      
+      {/* Tooltip on hover */}
+      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 bg-slate-900 text-white text-[9px] rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-[100] transition-opacity shadow-lg border border-white/20">
+        {employee.name}
       </div>
       
-      <div className="flex items-center gap-0.5 ml-1">
-        <div className="relative">
-          <button 
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowStatusMenu(!showStatusMenu);
-            }}
-            className="hover:opacity-80 transition-opacity"
-          >
-            <StatusBadge status={employee.status} />
-          </button>
+      {onRemove && !isOverlay && (
+        <button 
+          onClick={(e) => { e.stopPropagation(); onRemove(); }}
+          className="absolute top-0 right-0 bg-white/80 text-black hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity z-10"
+        >
+          <X size={8} />
+        </button>
+      )}
+    </div>
+  );
+};
 
-          {showStatusMenu && (
-            <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl p-1 grid grid-cols-2 gap-1 min-w-[200px]">
-              {statuses.map(s => (
-                <button
-                  key={s}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onStatusChange?.(employee.id, s);
-                    setShowStatusMenu(false);
-                  }}
-                  className={cn(
-                    "px-2 py-1 text-[9px] font-bold rounded text-left hover:bg-slate-50",
-                    employee.status === s ? "bg-slate-100 text-emerald-700" : "text-slate-600"
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
+const SummaryTable = ({ title, data }: { title: string, data: any }) => {
+  const ativos = ['Escalado', 'Falta', 'Declaração', 'Atestado', 'Suspenso', 'Reserva', 'SESMT'] as EmployeeStatus[];
+  const inativos = ['Férias', 'Abandono', 'Outros', 'INSS', 'Inativo'] as EmployeeStatus[];
+
+  return (
+    <div className="border border-black bg-white shadow-sm">
+      <div className="bg-slate-800 text-white border-b border-black py-1.5 text-center font-bold uppercase text-[12px] tracking-wider">{title}</div>
+      <div className="grid grid-cols-2 divide-x divide-black">
+        {/* Ativos Column */}
+        <div className="flex flex-col">
+          <div className="bg-emerald-50 border-b border-black py-1 text-center font-bold text-[10px] uppercase">Ativos</div>
+          {ativos.map(status => (
+            <div key={status} className="flex justify-between border-b border-black px-3 py-1 text-[10px] hover:bg-slate-50">
+              <span className="text-slate-600">{status}</span>
+              <span className="font-bold">{data.counts[status] || 0}</span>
             </div>
-          )}
+          ))}
+          <div className="mt-auto bg-emerald-100 border-t border-black px-3 py-1.5 flex justify-between text-[11px] font-black uppercase">
+            <span>Total Ativos</span>
+            <span>{data.totalAtivos}</span>
+          </div>
+        </div>
+        
+        {/* Inativos Column */}
+        <div className="flex flex-col">
+          <div className="bg-red-50 border-b border-black py-1 text-center font-bold text-[10px] uppercase">Inativos</div>
+          {inativos.map(status => (
+            <div key={status} className="flex justify-between border-b border-black px-3 py-1 text-[10px] hover:bg-slate-50">
+              <span className="text-slate-600">{status}</span>
+              <span className="font-bold">{data.counts[status] || 0}</span>
+            </div>
+          ))}
+          <div className="mt-auto bg-red-100 border-t border-black px-3 py-1.5 flex justify-between text-[11px] font-black uppercase">
+            <span>Total Inativos</span>
+            <span>{data.totalInativos}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -255,7 +252,15 @@ export default function App() {
   );
   
   const [activeTab, setActiveTab] = useState<'escala' | 'gestao' | 'resumo' | 'historico'>('escala');
-  const [currentShift, setCurrentShift] = useState<'1' | '2'>('1');
+  const [currentDate, setCurrentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [currentPeriod, setCurrentPeriod] = useState<'Diurno' | 'Noturno'>('Diurno');
+  const [currentSchedule, setCurrentSchedule] = useState<'1' | '2'>('1');
+  const [summaryFilters, setSummaryFilters] = useState({
+    date: format(new Date(), 'yyyy-MM-dd'),
+    period: 'Diurno' as 'Diurno' | 'Noturno',
+    schedule: '1' as '1' | '2'
+  });
+  const [currentColetaType, setCurrentColetaType] = useState<ColetaType>('COLETA 1');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<EmployeeRole | 'Todos'>('Todos');
@@ -265,17 +270,29 @@ export default function App() {
   // Escala Operacional State
   const [scalesHistory, setScalesHistory] = useState<DailyScale[]>([]);
   const [isOpeningEscala, setIsOpeningEscala] = useState(false);
-  const [escalaForm, setEscalaForm] = useState({ date: format(new Date(), 'yyyy-MM-dd'), shift: '1' as '1' | '2' });
-  const [currentEscala, setCurrentEscala] = useState<{ date: string, shift: '1' | '2' } | null>(null);
+  const [escalaForm, setEscalaForm] = useState({ 
+    date: format(new Date(), 'yyyy-MM-dd'), 
+    period: 'Diurno' as 'Diurno' | 'Noturno',
+    schedule: '1' as '1' | '2' 
+  });
 
   // CRUD State
   const [isAddingEmployee, setIsAddingEmployee] = useState(false);
   const [isAddingSector, setIsAddingSector] = useState(false);
   const [isAddingVehicle, setIsAddingVehicle] = useState(false);
 
-  const [newEmployee, setNewEmployee] = useState({ name: '', matricula: '', role: 'Coletor' as EmployeeRole });
-  const [newSector, setNewSector] = useState({ name: '', type: 'COLETA 1', shift: '1' as '1' | '2', requiredCollectors: 3, requiredDrivers: 1 });
+  const [newEmployee, setNewEmployee] = useState({ name: '', matricula: '', role: 'Coletor' as EmployeeRole, coletaType: 'COLETA 1' as ColetaType });
+  const [newSector, setNewSector] = useState({ 
+    name: '', 
+    type: 'COLETA 1' as ColetaType, 
+    period: 'Diurno' as 'Diurno' | 'Noturno',
+    schedule: '1' as '1' | '2', 
+    requiredCollectors: 3, 
+    requiredDrivers: 1 
+  });
   const [newVehicle, setNewVehicle] = useState({ prefix: '' });
+
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -301,12 +318,48 @@ export default function App() {
       !assignedIds.includes(e.id) && 
       (statusFilter === 'Todos' || e.status === statusFilter) &&
       (roleFilter === 'Todos' || e.role === roleFilter) &&
+      e.coletaType === currentColetaType &&
       (e.name.toLowerCase().includes(searchTerm.toLowerCase()) || e.matricula.includes(searchTerm))
     );
-  }, [employees, assignments, searchTerm, roleFilter, statusFilter]);
+  }, [employees, assignments, searchTerm, roleFilter, statusFilter, currentColetaType]);
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id as string);
+  };
+
+  const handleAssignToSector = (employeeId: string, sectorId: string, slotType: string) => {
+    const employee = employees.find(e => e.id === employeeId);
+    if (!employee) return;
+
+    setAssignments(prev => {
+      // Remove from any previous assignment
+      const cleaned = prev.map(a => ({
+        ...a,
+        driverId: a.driverId === employeeId ? null : a.driverId,
+        collectorIds: a.collectorIds.filter(id => id !== employeeId)
+      }));
+
+      // Add to new assignment
+      return cleaned.map(a => {
+        if (a.sectorId === sectorId) {
+          if (slotType === 'driver' && employee.role === 'Motorista') {
+            return { ...a, driverId: employeeId };
+          } else if (slotType === 'col' && employee.role === 'Coletor') {
+            const newCollectors = [...a.collectorIds];
+            if (!newCollectors.includes(employeeId)) {
+              if (newCollectors.length < 4) {
+                newCollectors.push(employeeId);
+              }
+            }
+            return { ...a, collectorIds: newCollectors };
+          }
+        }
+        return a;
+      });
+    });
+
+    // Update status to Escalado
+    setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Escalado' } : e));
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -320,14 +373,7 @@ export default function App() {
 
     // Logic to move employee to a sector or back to pool
     if (overId === 'pool') {
-      // Remove from any assignment
-      setAssignments(prev => prev.map(a => ({
-        ...a,
-        driverId: a.driverId === employeeId ? null : a.driverId,
-        collectorIds: a.collectorIds.filter(id => id !== employeeId)
-      })));
-      // Update status to Reserva
-      setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Reserva' } : e));
+      handleStatusChange(employeeId, 'Reserva');
       return;
     }
 
@@ -343,42 +389,7 @@ export default function App() {
       const parts = overId.split('-');
       const sectorId = parts[1];
       const slotType = parts[2]; // 'driver' or 'col'
-      const employee = employees.find(e => e.id === employeeId);
-      if (!employee) return;
-
-      setAssignments(prev => {
-        // Remove from previous assignment
-        const cleaned = prev.map(a => ({
-          ...a,
-          driverId: a.driverId === employeeId ? null : a.driverId,
-          collectorIds: a.collectorIds.filter(id => id !== employeeId)
-        }));
-
-        // Add to new assignment
-        return cleaned.map(a => {
-          if (a.sectorId === sectorId) {
-            if (slotType === 'driver' && employee.role === 'Motorista') {
-              return { ...a, driverId: employeeId };
-            } else if (slotType === 'col' && employee.role === 'Coletor') {
-              const colIndex = parseInt(parts[3]);
-              const newCollectors = [...a.collectorIds];
-              
-              // If dropping on a specific slot that already has someone, we could swap or just append
-              // For now, let's keep it simple: if the slot is empty or we're just adding
-              if (!newCollectors.includes(employeeId)) {
-                if (newCollectors.length < 4) {
-                  newCollectors.push(employeeId);
-                }
-              }
-              return { ...a, collectorIds: newCollectors };
-            }
-          }
-          return a;
-        });
-      });
-
-      // Update status to Escalado
-      setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Escalado' } : e));
+      handleAssignToSector(employeeId, sectorId, slotType);
     }
   };
 
@@ -402,7 +413,7 @@ export default function App() {
     if (!newEmployee.name || !newEmployee.matricula) return;
     const id = Math.random().toString(36).substr(2, 9);
     setEmployees(prev => [...prev, { ...newEmployee, id, status: 'Reserva', isDemitted: false }]);
-    setNewEmployee({ name: '', matricula: '', role: 'Coletor' });
+    setNewEmployee({ name: '', matricula: '', role: 'Coletor', coletaType: 'COLETA 1' });
     setIsAddingEmployee(false);
   };
 
@@ -411,7 +422,14 @@ export default function App() {
     const id = 's' + Math.random().toString(36).substr(2, 5);
     setSectors(prev => [...prev, { ...newSector, id }]);
     setAssignments(prev => [...prev, { sectorId: id, vehicleId: null, substituteVehicleId: null, driverId: null, collectorIds: [] }]);
-    setNewSector({ name: '', type: 'COLETA 1', shift: '1', requiredCollectors: 3, requiredDrivers: 1 });
+    setNewSector({ 
+      name: '', 
+      type: 'COLETA 1', 
+      period: 'Diurno', 
+      schedule: '1', 
+      requiredCollectors: 3, 
+      requiredDrivers: 1 
+    });
     setIsAddingSector(false);
   };
 
@@ -441,139 +459,220 @@ export default function App() {
     setVehicles(prev => prev.filter(v => v.id !== id));
   };
 
+  const handleRemoveFromSector = (sectorId: string, employeeId: string, role: EmployeeRole) => {
+    setAssignments(prev => prev.map(a => {
+      if (a.sectorId === sectorId) {
+        if (role === 'Motorista') return { ...a, driverId: null };
+        return { ...a, collectorIds: a.collectorIds.filter(id => id !== employeeId) };
+      }
+      return a;
+    }));
+    setEmployees(prev => prev.map(e => e.id === employeeId ? { ...e, status: 'Reserva' } : e));
+  };
+
+  const handleEmployeeClick = (id: string) => {
+    if (selectedEmployeeId === id) {
+      setSelectedEmployeeId(null);
+    } else {
+      setSelectedEmployeeId(id);
+    }
+  };
+
+  const handleSlotClick = (sectorId: string, slotType: 'driver' | 'col', index?: number) => {
+    if (selectedEmployeeId) {
+      handleAssignToSector(selectedEmployeeId, sectorId, slotType);
+      setSelectedEmployeeId(null);
+    }
+  };
+
+  const handleStatusZoneClick = (status: EmployeeStatus) => {
+    if (selectedEmployeeId) {
+      handleStatusChange(selectedEmployeeId, status);
+      setSelectedEmployeeId(null);
+    }
+  };
+
   const stats = useMemo(() => {
-    const counts: Record<EmployeeStatus, number> = {
+    // Check if there's a saved scale for the summary filters
+    const savedScale = scalesHistory.find(s => 
+      s.date === summaryFilters.date && 
+      s.period === summaryFilters.period && 
+      s.schedule === summaryFilters.schedule
+    );
+
+    // If we are looking at the current scale being built (filters match)
+    const isCurrentScale = 
+      summaryFilters.date === currentDate && 
+      summaryFilters.period === currentPeriod && 
+      summaryFilters.schedule === currentSchedule;
+
+    const getInitialCounts = (): Record<EmployeeStatus, number> => ({
       'Escalado': 0, 'Falta': 0, 'Declaração': 0, 'Atestado': 0, 'Suspenso': 0,
       'Reserva': 0, 'SESMT': 0, 'Férias': 0, 'Abandono': 0, 'Outros': 0, 'INSS': 0, 'Inativo': 0
-    };
-    employees.forEach(e => counts[e.status]++);
-    
-    const totalAtivos = counts['Escalado'] + counts['Falta'] + counts['Declaração'] + counts['Atestado'] + counts['Suspenso'] + counts['Reserva'] + counts['SESMT'];
-    const totalInativos = counts['Férias'] + counts['Abandono'] + counts['Outros'] + counts['INSS'] + counts['Inativo'];
-    
-    const motoristas = employees.filter(e => e.role === 'Motorista');
-    const coletores = employees.filter(e => e.role === 'Coletor');
+    });
 
-    return { counts, totalAtivos, totalInativos, motoristas: motoristas.length, coletores: coletores.length };
-  }, [employees]);
+    const globalCounts = getInitialCounts();
+    const coleta1Counts = getInitialCounts();
+    const coleta2Counts = getInitialCounts();
 
-  const handleOpenEscala = () => {
-    // 1. Save current state to history if there's a current Escala
-    if (currentEscala && assignments.length > 0) {
-      const newScale: DailyScale = {
-        id: Math.random().toString(36).substr(2, 9),
-        date: currentEscala.date,
-        shift: currentEscala.shift,
-        assignments: [...assignments],
-        createdAt: new Date().toISOString()
-      };
-      setScalesHistory(prev => [newScale, ...prev]);
-    }
+    // Determine which assignments to use
+    // If it's a saved scale, use its assignments.
+    // If it's the current scale being built, use current assignments.
+    // Otherwise, it's an empty scale.
+    const activeAssignments = savedScale ? savedScale.assignments : (isCurrentScale ? assignments : []);
+    const assignedIds = new Set(activeAssignments.flatMap(a => [a.driverId, ...a.collectorIds].filter(Boolean)));
 
-    // 2. Set new Escala
-    setCurrentEscala({ date: escalaForm.date, shift: escalaForm.shift });
-    setCurrentShift(escalaForm.shift);
-    setIsOpeningEscala(false);
-
-    // 3. Reset assignments
-    setAssignments(sectors.map(s => ({
-      sectorId: s.id,
-      vehicleId: null,
-      substituteVehicleId: null,
-      driverId: null,
-      collectorIds: []
-    })));
-
-    // 4. Reset employees: Active ones (Escalado, Reserva) go to Reserva.
-    // Others (Falta, Atestado, Inativo, etc.) stay as they are.
-    setEmployees(prev => prev.map(e => {
-      if (e.status === 'Escalado') {
-        return { ...e, status: 'Reserva' };
+    employees.forEach(e => {
+      let status = e.status;
+      
+      if (assignedIds.has(e.id)) {
+        status = 'Escalado';
+      } else if (status === 'Escalado' && !isCurrentScale) {
+        // If we are looking at a historical/different scale, people who are currently 'Escalado' 
+        // in the live state should be counted as 'Reserva' for that view unless they were assigned there too.
+        status = 'Reserva';
       }
-      return e;
-    }));
+
+      globalCounts[status]++;
+      if (e.coletaType === 'COLETA 1') coleta1Counts[status]++;
+      if (e.coletaType === 'COLETA 2') coleta2Counts[status]++;
+    });
+    
+    const calcAtivos = (c: Record<EmployeeStatus, number>) => 
+      c['Escalado'] + c['Falta'] + c['Declaração'] + c['Atestado'] + c['Suspenso'] + c['Reserva'] + c['SESMT'];
+    const calcInativos = (c: Record<EmployeeStatus, number>) => 
+      c['Férias'] + c['Abandono'] + c['Outros'] + c['INSS'] + c['Inativo'];
+    
+    const motoristas = employees.filter(e => e.role === 'Motorista').length;
+    const coletores = employees.filter(e => e.role === 'Coletor').length;
+
+    return { 
+      global: { counts: globalCounts, totalAtivos: calcAtivos(globalCounts), totalInativos: calcInativos(globalCounts) },
+      coleta1: { counts: coleta1Counts, totalAtivos: calcAtivos(coleta1Counts), totalInativos: calcInativos(coleta1Counts) },
+      coleta2: { counts: coleta2Counts, totalAtivos: calcAtivos(coleta2Counts), totalInativos: calcInativos(coleta2Counts) },
+      motoristas, 
+      coletores 
+    };
+  }, [employees, assignments, scalesHistory, currentDate, currentPeriod, currentSchedule, summaryFilters]);
+
+  const handleDateChange = (date: string) => {
+    setCurrentDate(date);
+  };
+
+  const handlePeriodChange = (period: 'Diurno' | 'Noturno') => {
+    setCurrentPeriod(period);
+  };
+
+  const handleScheduleChange = (schedule: '1' | '2') => {
+    setCurrentSchedule(schedule);
   };
 
   const handlePrint = () => {
     window.print();
   };
 
+  const saveCurrentScale = () => {
+    const newScale: DailyScale = {
+      id: Math.random().toString(36).substr(2, 9),
+      date: currentDate,
+      period: currentPeriod,
+      schedule: currentSchedule,
+      assignments: [...assignments],
+      createdAt: new Date().toISOString()
+    };
+    setScalesHistory(prev => [newScale, ...prev]);
+    alert('Escala salva no histórico com sucesso!');
+  };
+
+  const loadScaleFromHistory = (scale: DailyScale) => {
+    setCurrentDate(scale.date);
+    setCurrentPeriod(scale.period);
+    setCurrentSchedule(scale.schedule);
+    setAssignments(scale.assignments);
+    setActiveTab('escala');
+    alert(`Escala de ${format(new Date(scale.date + 'T12:00:00'), "dd/MM/yyyy")} carregada!`);
+  };
+
+  const handleOpenEscala = () => {
+    const newScale: DailyScale = {
+      id: Math.random().toString(36).substr(2, 9),
+      date: escalaForm.date,
+      period: escalaForm.period,
+      schedule: escalaForm.schedule,
+      assignments: [...assignments],
+      createdAt: new Date().toISOString()
+    };
+    setScalesHistory(prev => [newScale, ...prev]);
+    setCurrentDate(escalaForm.date);
+    setCurrentPeriod(escalaForm.period);
+    setCurrentSchedule(escalaForm.schedule);
+    // Reset assignments for new scale
+    setAssignments(INITIAL_SECTORS.map(s => ({
+      sectorId: s.id,
+      vehicleId: null,
+      substituteVehicleId: null,
+      driverId: null,
+      collectorIds: []
+    })));
+    // Reset employee statuses to Reserva
+    setEmployees(prev => prev.map(e => ({ ...e, status: 'Reserva' })));
+    setIsOpeningEscala(false);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
       {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-inner">
-              S
+      <header className="bg-[#1e293b] text-white shadow-lg sticky top-0 z-50 print:hidden">
+        <div className="max-w-[1800px] mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="bg-emerald-500 p-2 rounded-xl shadow-inner">
+              <Truck className="text-white" size={24} />
             </div>
             <div>
-              <h1 className="text-lg font-bold leading-tight tracking-tight">SOLURB</h1>
-              <p className="text-[10px] text-slate-500 font-medium uppercase tracking-widest">Escala de Coleta</p>
+              <h1 className="text-xl font-black tracking-tighter uppercase italic leading-none">Logística Pro</h1>
+              <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest mt-0.5">Gestão de Escalas v2.0</p>
             </div>
           </div>
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center gap-1 bg-slate-800/50 p-1 rounded-xl border border-slate-700">
             <button 
               onClick={() => setActiveTab('escala')}
               className={cn(
-                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
-                activeTab === 'escala' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+                "px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
+                activeTab === 'escala' ? "bg-emerald-500 text-white shadow-lg" : "text-slate-400 hover:text-white hover:bg-slate-700"
               )}
             >
-              <Users size={18} /> Escala
+              <Users size={16} /> Escala
             </button>
             <button 
               onClick={() => setActiveTab('resumo')}
               className={cn(
-                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
-                activeTab === 'resumo' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+                "px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
+                activeTab === 'resumo' ? "bg-emerald-500 text-white shadow-lg" : "text-slate-400 hover:text-white hover:bg-slate-700"
               )}
             >
-              <LayoutDashboard size={18} /> Resumo
+              <LayoutDashboard size={16} /> Resumo
             </button>
             <button 
               onClick={() => setActiveTab('gestao')}
               className={cn(
-                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
-                activeTab === 'gestao' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+                "px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
+                activeTab === 'gestao' ? "bg-emerald-500 text-white shadow-lg" : "text-slate-400 hover:text-white hover:bg-slate-700"
               )}
             >
-              <Settings size={18} /> Gestão
-            </button>
-            <button 
-              onClick={() => setActiveTab('historico')}
-              className={cn(
-                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
-                activeTab === 'historico' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
-              )}
-            >
-              <Clock size={18} /> Histórico
+              <Settings size={16} /> Configurações
             </button>
           </nav>
 
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={() => setIsOpeningEscala(true)}
-              className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-colors shadow-sm"
-            >
-              <Plus size={14} /> Abrir Escala Operacional
-            </button>
-            <div className="hidden sm:flex flex-col items-end">
-              <span className="text-xs font-bold">
-                {currentEscala 
-                  ? format(new Date(currentEscala.date + 'T12:00:00'), "dd 'de' MMMM, yyyy", { locale: ptBR })
-                  : format(new Date(), "dd 'de' MMMM, yyyy", { locale: ptBR })
-                }
-              </span>
-              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">
-                {currentEscala ? `Turno ${currentEscala.shift}` : 'Selecione uma Escala'}
-              </span>
+          <div className="flex items-center gap-3">
+            <div className="hidden lg:flex flex-col items-end mr-2">
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Usuário Logado</span>
+              <span className="text-xs font-bold text-white">Admin Master</span>
             </div>
             <button 
+              className="md:hidden p-2 text-slate-300 hover:text-white"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-lg"
             >
               {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -633,9 +732,9 @@ export default function App() {
                     <div key={scale.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-all group">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-emerald-50 rounded-lg flex flex-col items-center justify-center text-emerald-700 border border-emerald-100">
-                            <span className="text-[10px] font-black uppercase leading-none">Turno</span>
-                            <span className="text-xl font-black leading-none">{scale.shift}</span>
+                          <div className="w-16 h-12 bg-emerald-50 rounded-lg flex flex-col items-center justify-center text-emerald-700 border border-emerald-100">
+                            <span className="text-[8px] font-black uppercase leading-none">{scale.period}</span>
+                            <span className="text-lg font-black leading-none">{scale.schedule}º H</span>
                           </div>
                           <div>
                             <h4 className="font-black text-slate-800 uppercase italic">
@@ -648,13 +747,10 @@ export default function App() {
                         </div>
                         <div className="flex items-center gap-2">
                           <button 
-                            onClick={() => {
-                              // Logic to "View" or "Reopen" could go here
-                              alert('Funcionalidade de visualização detalhada em desenvolvimento.');
-                            }}
-                            className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors"
+                            onClick={() => loadScaleFromHistory(scale)}
+                            className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors shadow-sm"
                           >
-                            Visualizar
+                            Carregar Escala
                           </button>
                           <button 
                             onClick={() => {
@@ -663,7 +759,7 @@ export default function App() {
                             }}
                             className="p-2 text-slate-400 hover:text-emerald-600 transition-colors"
                           >
-                            <Plus size={18} className="rotate-45" /> {/* Using Plus as a placeholder for print or more actions */}
+                            <Printer size={18} />
                           </button>
                         </div>
                       </div>
@@ -676,495 +772,499 @@ export default function App() {
         )}
 
         {activeTab === 'escala' && (
-          <DndContext 
-            sensors={sensors}
-            collisionDetection={closestCorners}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            {/* Left Sidebar: Employee Pool - Now more compact */}
-            <aside className="w-full md:w-72 bg-white border-r border-slate-200 flex flex-col h-[45vh] md:h-auto no-print">
-              <div className="p-3 border-b border-slate-100 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-bold text-xs flex items-center gap-2 text-slate-700">
-                    <UserPlus size={14} className="text-emerald-600" /> 
-                    Pool
-                  </h2>
-                  <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-                    {filteredEmployees.length}
-                  </span>
-                </div>
-                
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
+            {/* Top Filters - Excel Style Header */}
+            <div className="bg-white border-b border-black p-2 no-print">
+              <div className="max-w-[1800px] mx-auto flex items-center justify-between gap-4">
+                <div className="flex items-center gap-8">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase">Data:</span>
                     <input 
-                      type="text" 
-                      placeholder="Filtrar..."
-                      className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] focus:ring-2 focus:ring-emerald-500 outline-none"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      type="date" 
+                      className="px-2 py-1 border border-black text-sm font-bold outline-none"
+                      value={currentDate}
+                      onChange={(e) => handleDateChange(e.target.value)}
                     />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase">Coleta:</span>
+                    <div className="flex border border-black">
+                      <button 
+                        onClick={() => setCurrentColetaType('COLETA 1')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase",
+                          currentColetaType === 'COLETA 1' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        Coleta 1
+                      </button>
+                      <button 
+                        onClick={() => setCurrentColetaType('COLETA 2')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase border-l border-black",
+                          currentColetaType === 'COLETA 2' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        Coleta 2
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase">Período:</span>
+                    <div className="flex border border-black">
+                      <button 
+                        onClick={() => handlePeriodChange('Diurno')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase",
+                          currentPeriod === 'Diurno' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        Diurno
+                      </button>
+                      <button 
+                        onClick={() => handlePeriodChange('Noturno')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase border-l border-black",
+                          currentPeriod === 'Noturno' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        Noturno
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase">Horário:</span>
+                    <div className="flex border border-black">
+                      <button 
+                        onClick={() => handleScheduleChange('1')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase",
+                          currentSchedule === '1' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        1º Horário
+                      </button>
+                      <button 
+                        onClick={() => handleScheduleChange('2')}
+                        className={cn(
+                          "px-3 py-1 text-[10px] font-bold transition-all uppercase border-l border-black",
+                          currentSchedule === '2' ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                        )}
+                      >
+                        2º Horário
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button 
+                    onClick={saveCurrentScale}
+                    className="px-4 py-1 bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex items-center gap-2 border border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[1px] active:translate-y-[1px]"
+                  >
+                    <CheckCircle2 size={14} /> Salvar
+                  </button>
+                  <button 
+                    onClick={handlePrint}
+                    className="px-4 py-1 border border-black text-xs font-bold hover:bg-slate-100 flex items-center gap-2"
+                  >
+                    <Printer size={14} /> Imprimir
+                  </button>
+                  <button 
+                    onClick={() => setAssignments(prev => prev.map(a => ({ ...a, driverId: null, collectorIds: [] })))}
+                    className="px-4 py-1 border border-black text-xs font-bold hover:bg-slate-100"
+                  >
+                    Limpar
+                  </button>
+                  <button 
+                    onClick={() => setIsOpeningEscala(true)}
+                    className="px-4 py-1 bg-black text-white text-xs font-bold hover:bg-slate-800 uppercase"
+                  >
+                    Nova Escala
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <DndContext 
+              sensors={sensors}
+              collisionDetection={closestCorners}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+            >
+              <div className="flex-1 flex min-h-0 overflow-hidden">
+                {/* Left Sidebar: Employee Pool - Now more compact */}
+                <aside className="w-64 bg-white border-r border-black flex flex-col no-print">
+                  <div className="p-2 border-b border-black bg-slate-100">
+                    <h2 className="font-bold text-[10px] uppercase tracking-widest flex items-center gap-2">
+                      <Users size={14} /> Banco de Colaboradores ({filteredEmployees.length})
+                    </h2>
                   </div>
                   
-                  <div className="flex gap-1">
-                    {['Todos', 'Motorista', 'Coletor'].map((role) => (
-                      <button
-                        key={role}
-                        onClick={() => setRoleFilter(role as any)}
-                        className={cn(
-                          "flex-1 py-1 rounded text-[9px] font-bold border transition-all",
-                          roleFilter === role 
-                            ? "bg-emerald-600 border-emerald-600 text-white shadow-sm" 
-                            : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
-                        )}
-                      >
-                        {role}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <DroppableContainer id="pool" className="flex-1 overflow-y-auto p-2 space-y-1 bg-slate-50/30">
-                {filteredEmployees.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-slate-400 text-center px-2">
-                    <Users size={24} className="mb-1 opacity-20" />
-                    <p className="text-[10px] font-medium">Vazio</p>
-                  </div>
-                ) : (
-                  filteredEmployees.map(emp => (
-                    <div key={emp.id}>
-                      <DraggableEmployee 
-                        employee={emp} 
-                        compact={true} 
-                        onStatusChange={handleStatusChange}
+                  <div className="p-2 space-y-2 border-b border-black">
+                    <div className="relative">
+                      <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
+                      <input 
+                        type="text" 
+                        placeholder="Buscar..."
+                        className="w-full pl-8 pr-2 py-1 border border-black text-[10px] font-bold outline-none"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                       />
                     </div>
-                  ))
-                )}
-              </DroppableContainer>
+                    
+                    <div className="flex border border-black">
+                      {['Todos', 'Motorista', 'Coletor'].map((role) => (
+                        <button
+                          key={role}
+                          onClick={() => setRoleFilter(role as any)}
+                          className={cn(
+                            "flex-1 py-1 text-[9px] font-bold uppercase border-r last:border-r-0 border-black",
+                            roleFilter === role ? "bg-black text-white" : "bg-white text-black hover:bg-slate-100"
+                          )}
+                        >
+                          {role[0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              {/* Status Zones */}
-              <div className="p-2 border-t border-slate-100 bg-slate-50/50 space-y-4">
-                {/* Ativos Section */}
-                <div>
-                  <div className="flex items-center justify-between mb-2 px-1">
-                    <p className="text-[9px] font-black text-emerald-600 uppercase flex items-center gap-1">
-                      <CheckCircle2 size={10} /> Ativos
-                    </p>
-                    <span className="text-[9px] font-black text-slate-400">{stats.totalAtivos}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <StatusZone 
-                      status="Escalado" 
-                      count={stats.counts['Escalado']} 
-                      active={statusFilter === 'Escalado'}
-                      onClick={() => setStatusFilter(statusFilter === 'Escalado' ? 'Reserva' : 'Escalado')}
-                    />
-                    <StatusZone 
-                      status="Falta" 
-                      count={stats.counts['Falta']} 
-                      active={statusFilter === 'Falta'}
-                      onClick={() => setStatusFilter(statusFilter === 'Falta' ? 'Reserva' : 'Falta')}
-                    />
-                    <StatusZone 
-                      status="Declaração" 
-                      count={stats.counts['Declaração']} 
-                      active={statusFilter === 'Declaração'}
-                      onClick={() => setStatusFilter(statusFilter === 'Declaração' ? 'Reserva' : 'Declaração')}
-                    />
-                    <StatusZone 
-                      status="Atestado" 
-                      count={stats.counts['Atestado']} 
-                      active={statusFilter === 'Atestado'}
-                      onClick={() => setStatusFilter(statusFilter === 'Atestado' ? 'Reserva' : 'Atestado')}
-                    />
-                    <StatusZone 
-                      status="Suspenso" 
-                      count={stats.counts['Suspenso']} 
-                      active={statusFilter === 'Suspenso'}
-                      onClick={() => setStatusFilter(statusFilter === 'Suspenso' ? 'Reserva' : 'Suspenso')}
-                    />
-                    <StatusZone 
-                      status="Reserva" 
-                      count={stats.counts['Reserva']} 
-                      active={statusFilter === 'Reserva'}
-                      onClick={() => setStatusFilter('Reserva')}
-                    />
-                    <StatusZone 
-                      status="SESMT" 
-                      count={stats.counts['SESMT']} 
-                      active={statusFilter === 'SESMT'}
-                      onClick={() => setStatusFilter(statusFilter === 'SESMT' ? 'Reserva' : 'SESMT')}
-                    />
-                  </div>
-                </div>
-
-                {/* Inativos Section */}
-                <div>
-                  <div className="flex items-center justify-between mb-2 px-1">
-                    <p className="text-[9px] font-black text-slate-600 uppercase flex items-center gap-1">
-                      <AlertCircle size={10} /> Inativos
-                    </p>
-                    <span className="text-[9px] font-black text-slate-400">{stats.totalInativos}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <StatusZone 
-                      status="Férias" 
-                      count={stats.counts['Férias']} 
-                      active={statusFilter === 'Férias'}
-                      onClick={() => setStatusFilter(statusFilter === 'Férias' ? 'Reserva' : 'Férias')}
-                    />
-                    <StatusZone 
-                      status="Abandono" 
-                      count={stats.counts['Abandono']} 
-                      active={statusFilter === 'Abandono'}
-                      onClick={() => setStatusFilter(statusFilter === 'Abandono' ? 'Reserva' : 'Abandono')}
-                    />
-                    <StatusZone 
-                      status="Outros" 
-                      count={stats.counts['Outros']} 
-                      active={statusFilter === 'Outros'}
-                      onClick={() => setStatusFilter(statusFilter === 'Outros' ? 'Reserva' : 'Outros')}
-                    />
-                    <StatusZone 
-                      status="INSS" 
-                      count={stats.counts['INSS']} 
-                      active={statusFilter === 'INSS'}
-                      onClick={() => setStatusFilter(statusFilter === 'INSS' ? 'Reserva' : 'INSS')}
-                    />
-                    <StatusZone 
-                      status="Inativo" 
-                      count={stats.counts['Inativo']} 
-                      active={statusFilter === 'Inativo'}
-                      onClick={() => setStatusFilter(statusFilter === 'Inativo' ? 'Reserva' : 'Inativo')}
-                    />
-                  </div>
-                </div>
-              </div>
-            </aside>
-
-            {/* Center: Scale Board - Now taking more space */}
-            <section className="flex-1 overflow-y-auto p-3 md:p-5 bg-slate-100/50">
-              <div className="max-w-6xl mx-auto space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
-                  <div className="flex items-center gap-4">
-                    <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
-                      <MapPin className="text-emerald-600" size={20} /> ESCALA DIÁRIA
-                    </h2>
-                    <div className="flex bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm">
-                      <button 
-                        onClick={() => setCurrentShift('1')}
+                  <DroppableContainer 
+                    id="pool" 
+                    className="flex-1 overflow-y-auto p-1 grid grid-cols-4 sm:grid-cols-5 gap-0.5 content-start bg-slate-50"
+                    onClick={() => {
+                      if (selectedEmployeeId) {
+                        handleStatusChange(selectedEmployeeId, 'Reserva');
+                        setSelectedEmployeeId(null);
+                      }
+                    }}
+                  >
+                    {filteredEmployees.map(emp => (
+                      <div 
+                        key={emp.id} 
                         className={cn(
-                          "px-3 py-1 rounded text-[10px] font-black transition-all",
-                          currentShift === '1' ? "bg-emerald-600 text-white" : "text-slate-500 hover:bg-slate-50"
+                          "h-6 border border-black bg-white group relative cursor-pointer hover:bg-slate-50",
+                          selectedEmployeeId === emp.id && "bg-emerald-100 ring-2 ring-emerald-500 z-20"
                         )}
+                        onClick={() => handleEmployeeClick(emp.id)}
                       >
-                        1º HORÁRIO
-                      </button>
-                      <button 
-                        onClick={() => setCurrentShift('2')}
-                        className={cn(
-                          "px-3 py-1 rounded text-[10px] font-black transition-all",
-                          currentShift === '2' ? "bg-emerald-600 text-white" : "text-slate-500 hover:bg-slate-50"
-                        )}
-                      >
-                        2º HORÁRIO
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={handlePrint}
-                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold shadow-sm hover:bg-slate-50 flex items-center gap-2"
-                    >
-                      <Plus size={14} className="rotate-45" /> Imprimir
-                    </button>
-                    <button 
-                      onClick={() => setAssignments(prev => prev.map(a => ({ ...a, driverId: null, collectorIds: [] })))}
-                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold shadow-sm hover:bg-slate-50"
-                    >
-                      Limpar
-                    </button>
-                    <button className="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg text-[10px] font-bold shadow-md hover:bg-emerald-700">
-                      Salvar
-                    </button>
-                  </div>
-                </div>
-
-                {/* Print Header */}
-                <div className="hidden print-only mb-6 text-center border-b-2 border-slate-900 pb-4">
-                  <h1 className="text-2xl font-black uppercase italic tracking-tighter">SOLURB - ESCALA DE COLETA</h1>
-                  <div className="flex justify-center gap-8 mt-2 font-bold uppercase text-xs">
-                    <span>DATA: {currentEscala ? format(new Date(currentEscala.date + 'T12:00:00'), "dd/MM/yyyy") : format(new Date(), "dd/MM/yyyy")}</span>
-                    <span>TURNO: {currentEscala ? currentEscala.shift : currentShift}º HORÁRIO</span>
-                  </div>
-                </div>
-
-                {/* Grid of Sectors - Table Format */}
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
-                  <div className="min-w-[1000px]">
-                    {/* Table Header */}
-                    <div className="grid grid-cols-[60px_120px_120px_1fr] bg-slate-100 text-slate-800 text-[10px] font-black uppercase tracking-wider text-center border-b border-slate-300">
-                      <div className="py-3 border-r border-slate-300 flex items-center justify-center">Nº SETOR</div>
-                      <div className="grid grid-cols-2 border-r border-slate-300 bg-slate-200/50">
-                        <div className="col-span-2 border-b border-slate-300 py-1">Nº VEÍCULO</div>
-                        <div className="py-1 border-r border-slate-300">ESCALA</div>
-                        <div className="py-1">SUBST.</div>
+                        <DraggableEmployee 
+                          employee={emp} 
+                          selectedEmployeeId={selectedEmployeeId}
+                          onClick={() => handleEmployeeClick(emp.id)}
+                        />
                       </div>
-                      <div className="grid grid-cols-5 border-r border-slate-300 bg-slate-200/50">
-                        <div className="col-span-5 border-b border-slate-300 py-1">MATRÍCULA COLABORADOR</div>
-                        <div className="py-1 border-r border-slate-300">MOT.</div>
-                        <div className="py-1 border-r border-slate-300">COL. 1</div>
-                        <div className="py-1 border-r border-slate-300">COL. 2</div>
-                        <div className="py-1 border-r border-slate-300">COL. 3</div>
-                        <div className="py-1">COL. 4</div>
-                      </div>
-                      <div className="py-3 flex items-center justify-center">STATUS</div>
+                    ))}
+                  </DroppableContainer>
+
+                  {/* Status Lists in Sidebar - Excel Style */}
+                  <div className="flex-1 overflow-y-auto border-t border-black bg-slate-100 flex flex-col">
+                    <div className="p-1 bg-slate-200 border-b border-black text-[9px] font-bold uppercase text-center">Status / Ocorrências</div>
+                    
+                    {/* Ativos Section */}
+                    <div className="bg-emerald-50 p-1 text-[8px] font-black uppercase border-b border-black text-emerald-700">Colaboradores Ativos</div>
+                    <div className="flex flex-col divide-y divide-black">
+                      {['Escalado', 'Falta', 'Declaração', 'Atestado', 'Suspenso', 'Reserva', 'SESMT'].map((s) => (
+                        <div key={s} className="flex flex-col">
+                          <DroppableContainer 
+                            id={`status-${s}`}
+                            className={cn(
+                              "p-1 text-[9px] font-bold uppercase flex justify-between items-center cursor-pointer transition-colors",
+                              statusFilter === s 
+                                ? "bg-black text-white hover:bg-slate-800" 
+                                : "bg-slate-100 text-black hover:bg-white"
+                            )}
+                            onClick={() => {
+                              if (selectedEmployeeId) {
+                                handleStatusZoneClick(s as EmployeeStatus);
+                              } else {
+                                setStatusFilter(s as any);
+                              }
+                            }}
+                          >
+                            <span>{s}</span>
+                            <span className="bg-white/20 px-1 rounded">{stats.global.counts[s as EmployeeStatus] || 0}</span>
+                          </DroppableContainer>
+                          {statusFilter === s && (
+                            <div className="bg-white p-1 grid grid-cols-4 sm:grid-cols-5 gap-0.5 border-t border-black min-h-[2rem]">
+                              {employees.filter(e => e.status === s).map(emp => (
+                                <div 
+                                  key={emp.id} 
+                                  className={cn(
+                                    "h-5 border border-slate-200 flex items-center justify-center text-[8px] font-mono font-bold cursor-pointer hover:bg-slate-50",
+                                    selectedEmployeeId === emp.id && "bg-emerald-100 border-emerald-500 ring-1 ring-emerald-500"
+                                  )}
+                                  onClick={() => handleEmployeeClick(emp.id)}
+                                >
+                                  {emp.matricula}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
 
-                    {/* Table Rows */}
-                    <div className="divide-y divide-slate-200">
-                      {sectors.filter(s => s.shift === currentShift).map(sector => {
-                        const assignment = assignments.find(a => a.sectorId === sector.id);
-                        const driver = employees.find(e => e.id === assignment?.driverId);
-                        const collectors = (assignment?.collectorIds || []).map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
-                        
-                        return (
-                          <div key={sector.id} className="grid grid-cols-[60px_120px_120px_1fr] hover:bg-slate-50 transition-colors group">
-                            {/* Sector Number */}
-                            <div className="flex items-center justify-center font-black text-slate-800 border-r border-slate-100 bg-slate-50/30">
-                              {sector.name.replace(/\D/g, '') || sector.name}
-                            </div>
-
-                            {/* Vehicles */}
-                            <div className="grid grid-cols-2 border-r border-slate-100">
-                              <div className="border-r border-slate-100 p-1 flex items-center justify-center">
-                                <select 
-                                  className="w-full text-[10px] font-mono font-black text-emerald-700 bg-transparent border-none outline-none cursor-pointer text-center"
-                                  value={assignment?.vehicleId || ''}
-                                  onChange={(e) => {
-                                    const vId = e.target.value;
-                                    setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, vehicleId: vId || null } : a));
-                                  }}
+                    {/* Inativos Section */}
+                    <div className="bg-red-50 p-1 text-[8px] font-black uppercase border-b border-t border-black text-red-700">Colaboradores Inativos</div>
+                    <div className="flex flex-col divide-y divide-black">
+                      {['Férias', 'Abandono', 'Outros', 'INSS', 'Inativo'].map((s) => (
+                        <div key={s} className="flex flex-col">
+                          <DroppableContainer 
+                            id={`status-${s}`}
+                            className={cn(
+                              "p-1 text-[9px] font-bold uppercase flex justify-between items-center cursor-pointer transition-colors",
+                              statusFilter === s 
+                                ? "bg-black text-white hover:bg-slate-800" 
+                                : "bg-slate-100 text-black hover:bg-white"
+                            )}
+                            onClick={() => {
+                              if (selectedEmployeeId) {
+                                handleStatusZoneClick(s as EmployeeStatus);
+                              } else {
+                                setStatusFilter(s as any);
+                              }
+                            }}
+                          >
+                            <span>{s}</span>
+                            <span className="bg-white/20 px-1 rounded">{stats.global.counts[s as EmployeeStatus] || 0}</span>
+                          </DroppableContainer>
+                          {statusFilter === s && (
+                            <div className="bg-white p-1 grid grid-cols-4 sm:grid-cols-5 gap-0.5 border-t border-black min-h-[2rem]">
+                              {employees.filter(e => e.status === s).map(emp => (
+                                <div 
+                                  key={emp.id} 
+                                  className={cn(
+                                    "h-5 border border-slate-200 flex items-center justify-center text-[8px] font-mono font-bold cursor-pointer hover:bg-slate-50",
+                                    selectedEmployeeId === emp.id && "bg-emerald-100 border-emerald-500 ring-1 ring-emerald-500"
+                                  )}
+                                  onClick={() => handleEmployeeClick(emp.id)}
                                 >
-                                  <option value="">---</option>
-                                  {vehicles.map(v => (
-                                    <option key={v.id} value={v.id}>{v.prefix}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="p-1 flex items-center justify-center">
-                                <select 
-                                  className="w-full text-[10px] font-mono font-black text-orange-600 bg-transparent border-none outline-none cursor-pointer text-center"
-                                  value={assignment?.substituteVehicleId || ''}
-                                  onChange={(e) => {
-                                    const vId = e.target.value;
-                                    setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, substituteVehicleId: vId || null } : a));
-                                  }}
-                                >
-                                  <option value="">---</option>
-                                  {vehicles.map(v => (
-                                    <option key={v.id} value={v.id}>{v.prefix}</option>
-                                  ))}
-                                </select>
-                              </div>
+                                  {emp.matricula}
+                                </div>
+                              ))}
                             </div>
-
-                            {/* Employees Slots */}
-                            <div className="grid grid-cols-5 border-r border-slate-100">
-                              {/* Driver Slot */}
-                              <DroppableContainer 
-                                id={`sector-${sector.id}-driver`}
-                                className="border-r border-slate-100 p-1 min-h-[44px] flex items-center justify-center"
-                              >
-                                {driver ? (
-                                  <DraggableEmployee 
-                                    employee={driver} 
-                                    compact={true}
-                                    onStatusChange={handleStatusChange}
-                                  />
-                                ) : (
-                                  <div className="w-full h-full border border-dashed border-slate-200 rounded flex items-center justify-center bg-slate-50/50">
-                                    <span className="text-[8px] font-bold text-slate-300 uppercase">MOT</span>
-                                  </div>
-                                )}
-                              </DroppableContainer>
-
-                              {/* Collector Slots 1-4 */}
-                              {[0, 1, 2, 3].map(index => {
-                                const collector = collectors[index];
-                                return (
-                                  <DroppableContainer 
-                                    key={index}
-                                    id={`sector-${sector.id}-col-${index}`}
-                                    className={cn(
-                                      "p-1 min-h-[44px] flex items-center justify-center",
-                                      index < 3 ? "border-r border-slate-100" : ""
-                                    )}
-                                  >
-                                    {collector ? (
-                                      <DraggableEmployee 
-                                        employee={collector} 
-                                        compact={true}
-                                        onStatusChange={handleStatusChange}
-                                      />
-                                    ) : (
-                                      <div className="w-full h-full border border-dashed border-slate-200 rounded flex items-center justify-center bg-slate-50/50">
-                                        <span className="text-[8px] font-bold text-slate-300 uppercase">COL {index + 1}</span>
-                                      </div>
-                                    )}
-                                  </DroppableContainer>
-                                );
-                              })}
-                            </div>
-
-                            {/* Row Status / Actions */}
-                            <div className="flex items-center justify-center gap-2 p-2">
-                              <div className={cn(
-                                "w-2 h-2 rounded-full",
-                                (driver && collectors.length >= sector.requiredCollectors) ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-orange-400"
-                              )} />
-                              <span className="text-[9px] font-black text-slate-400 uppercase">
-                                {collectors.length}/{sector.requiredCollectors}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
-                </div>
+                </aside>
+
+                {/* Center: Scale Board - Excel Spreadsheet Style */}
+                <section className="flex-1 overflow-auto p-2 bg-white">
+                  <div className="flex flex-col gap-4">
+                    {/* Main Scale Header */}
+                    <div className="text-center">
+                      <h1 className="text-lg font-bold uppercase border-b-2 border-black inline-block px-8">
+                        ESCALA PERÍODO {currentPeriod.toUpperCase()} - {currentSchedule}º HORÁRIO BASE I
+                      </h1>
+                    </div>
+
+                    <div className="flex gap-4 items-start justify-center">
+                      {/* Left: Main Table */}
+                      <div className="max-w-5xl">
+                        <table className="w-full border-collapse border-2 border-black text-[10px]">
+                          <thead>
+                            <tr className="bg-slate-200">
+                              <th colSpan={8} className="border border-black py-1 uppercase font-bold">ESCALA 1 COLETA DOMICILIAR</th>
+                            </tr>
+                            <tr className="bg-slate-100">
+                              <th rowSpan={2} className="border border-black w-12 py-1">Nº DO SETOR</th>
+                              <th colSpan={2} className="border border-black py-1">Nº VEICULO</th>
+                              <th colSpan={5} className="border border-black py-1">MATRÍCULA COLABORADOR</th>
+                            </tr>
+                            <tr className="bg-slate-50">
+                              <th className="border border-black w-24 py-1">ESCALA</th>
+                              <th className="border border-black w-24 py-1">SUBST.</th>
+                              <th className="border border-black w-20 py-1">MOT.</th>
+                              <th className="border border-black w-20 py-1">COL. 1</th>
+                              <th className="border border-black w-20 py-1">COL. 2</th>
+                              <th className="border border-black w-20 py-1">COL. 3</th>
+                              <th className="border border-black w-20 py-1">COL. 4</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sectors.filter(s => s.period === currentPeriod && s.schedule === currentSchedule).map(sector => {
+                              const assignment = assignments.find(a => a.sectorId === sector.id);
+                              const driver = employees.find(e => e.id === assignment?.driverId);
+                              const collectors = (assignment?.collectorIds || []).map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
+                              
+                              return (
+                                <tr key={sector.id} className="h-6 hover:bg-slate-50">
+                                  <td className="border border-black text-center font-bold">
+                                    {sector.name.replace(/\D/g, '') || sector.name}
+                                  </td>
+                                  <td className="border border-black p-0">
+                                    <select 
+                                      className="w-full h-full bg-transparent border-none outline-none text-center font-mono font-bold"
+                                      value={assignment?.vehicleId || ''}
+                                      onChange={(e) => {
+                                        const vId = e.target.value;
+                                        setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, vehicleId: vId || null } : a));
+                                      }}
+                                    >
+                                      <option value=""></option>
+                                      {vehicles.map(v => (
+                                        <option key={v.id} value={v.id}>{v.prefix}</option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="border border-black p-0">
+                                    <select 
+                                      className="w-full h-full bg-transparent border-none outline-none text-center font-mono font-bold"
+                                      value={assignment?.substituteVehicleId || ''}
+                                      onChange={(e) => {
+                                        const vId = e.target.value;
+                                        setAssignments(prev => prev.map(a => a.sectorId === sector.id ? { ...a, substituteVehicleId: vId || null } : a));
+                                      }}
+                                    >
+                                      <option value=""></option>
+                                      {vehicles.map(v => (
+                                        <option key={v.id} value={v.id}>{v.prefix}</option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="border border-black p-0 relative">
+                                    <DroppableContainer 
+                                      id={`sector-${sector.id}-driver`} 
+                                      className="w-full h-full flex items-center justify-center"
+                                      onClick={() => handleSlotClick(sector.id, 'driver')}
+                                    >
+                                      {driver ? (
+                                        <DraggableEmployee 
+                                          employee={driver} 
+                                          onRemove={() => handleRemoveFromSector(sector.id, driver.id, 'Motorista')}
+                                          selectedEmployeeId={selectedEmployeeId}
+                                          onClick={() => handleEmployeeClick(driver.id)}
+                                        />
+                                      ) : null}
+                                    </DroppableContainer>
+                                  </td>
+                                  {[0, 1, 2, 3].map(index => {
+                                    const collector = collectors[index];
+                                    return (
+                                      <td key={index} className="border border-black p-0 relative">
+                                        <DroppableContainer 
+                                          id={`sector-${sector.id}-col-${index}`} 
+                                          className="w-full h-full flex items-center justify-center"
+                                          onClick={() => handleSlotClick(sector.id, 'col', index)}
+                                        >
+                                          {collector ? (
+                                            <DraggableEmployee 
+                                              employee={collector} 
+                                              onRemove={() => handleRemoveFromSector(sector.id, collector.id, 'Coletor')}
+                                              selectedEmployeeId={selectedEmployeeId}
+                                              onClick={() => handleEmployeeClick(collector.id)}
+                                            />
+                                          ) : null}
+                                        </DroppableContainer>
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </section>
               </div>
-            </section>
 
-            <DragOverlay dropAnimation={{
-              sideEffects: defaultDropAnimationSideEffects({
-                styles: {
-                  active: {
-                    opacity: '0.5',
+              <DragOverlay dropAnimation={{
+                sideEffects: defaultDropAnimationSideEffects({
+                  styles: {
+                    active: {
+                      opacity: '0.5',
+                    },
                   },
-                },
-              }),
-            }}>
-              {activeEmployee ? (
-                <DraggableEmployee 
-                  employee={activeEmployee} 
-                  isOverlay 
-                  compact={filteredEmployees.some(e => e.id === activeId)}
-                />
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+                }),
+              }}>
+                {activeEmployee ? (
+                  <DraggableEmployee 
+                    employee={activeEmployee} 
+                    isOverlay 
+                    selectedEmployeeId={selectedEmployeeId}
+                  />
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          </div>
         )}
 
         {activeTab === 'resumo' && (
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50">
-            <div className="max-w-6xl mx-auto space-y-8">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-black tracking-tight">RESUMO DOS COLABORADORES</h2>
-                <div className="flex items-center gap-2">
-                  <div className="px-4 py-2 bg-white border border-slate-200 rounded-xl shadow-sm">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Efetivo Total</span>
-                    <span className="text-lg font-black">{employees.length}</span>
+          <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
+            <div className="max-w-6xl mx-auto space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between border-b-2 border-black pb-2 gap-4">
+                <h2 className="text-xl font-bold uppercase flex items-center gap-3">
+                  <PieChart size={24} /> RESUMO OPERACIONAL DA ESCALA
+                </h2>
+                
+                {/* Resumo Filters */}
+                <div className="flex flex-wrap items-center gap-4 bg-white p-2 border border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase">Data:</span>
+                    <input 
+                      type="date" 
+                      className="px-2 py-1 border border-black text-xs font-bold outline-none"
+                      value={summaryFilters.date}
+                      onChange={e => setSummaryFilters(prev => ({ ...prev, date: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase">Período:</span>
+                    <select 
+                      className="px-2 py-1 border border-black text-xs font-bold outline-none"
+                      value={summaryFilters.period}
+                      onChange={e => setSummaryFilters(prev => ({ ...prev, period: e.target.value as any }))}
+                    >
+                      <option value="Diurno">Diurno</option>
+                      <option value="Noturno">Noturno</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase">Horário:</span>
+                    <select 
+                      className="px-2 py-1 border border-black text-xs font-bold outline-none"
+                      value={summaryFilters.schedule}
+                      onChange={e => setSummaryFilters(prev => ({ ...prev, schedule: e.target.value as any }))}
+                    >
+                      <option value="1">1º Horário</option>
+                      <option value="2">2º Horário</option>
+                    </select>
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Ativos Card */}
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="bg-emerald-600 p-4 text-white">
-                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
-                      <CheckCircle2 size={18} /> Ativos
-                    </h3>
-                  </div>
-                  <div className="p-4 space-y-3">
-                    {[
-                      { label: 'Escalados', count: stats.counts['Escalado'], color: 'text-emerald-600' },
-                      { label: 'Faltas', count: stats.counts['Falta'], color: 'text-red-600' },
-                      { label: 'Declaração', count: stats.counts['Declaração'], color: 'text-blue-600' },
-                      { label: 'Atestado', count: stats.counts['Atestado'], color: 'text-purple-600' },
-                      { label: 'Suspensos', count: stats.counts['Suspenso'], color: 'text-orange-600' },
-                      { label: 'Reserva', count: stats.counts['Reserva'], color: 'text-slate-600' },
-                      { label: 'SESMT', count: stats.counts['SESMT'], color: 'text-yellow-600' },
-                    ].map(item => (
-                      <div key={item.label} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
-                        <span className="text-xs font-bold text-slate-500">{item.label}</span>
-                        <span className={cn("text-sm font-black", item.color)}>{item.count}</span>
-                      </div>
-                    ))}
-                    <div className="pt-2 mt-2 border-t-2 border-slate-100 flex items-center justify-between">
-                      <span className="text-xs font-black text-slate-900">Total Ativo</span>
-                      <span className="text-lg font-black text-emerald-700">{stats.totalAtivos}</span>
-                    </div>
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <SummaryTable title="COLETA 1" data={stats.coleta1} />
+                <SummaryTable title="COLETA 2" data={stats.coleta2} />
+              </div>
 
-                {/* Inativos Card */}
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="bg-slate-900 p-4 text-white">
-                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
-                      <AlertCircle size={18} /> Inativos
-                    </h3>
-                  </div>
-                  <div className="p-4 space-y-3">
-                    {[
-                      { label: 'Férias', count: stats.counts['Férias'] },
-                      { label: 'Abandono', count: stats.counts['Abandono'] },
-                      { label: 'Outros', count: stats.counts['Outros'] },
-                      { label: 'INSS', count: stats.counts['INSS'] },
-                      { label: 'Inativo', count: stats.counts['Inativo'] },
-                    ].map(item => (
-                      <div key={item.label} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
-                        <span className="text-xs font-bold text-slate-500">{item.label}</span>
-                        <span className="text-sm font-black text-slate-900">{item.count}</span>
-                      </div>
-                    ))}
-                    <div className="pt-2 mt-2 border-t-2 border-slate-100 flex items-center justify-between">
-                      <span className="text-xs font-black text-slate-900">Total Inativo</span>
-                      <span className="text-lg font-black text-slate-900">{stats.totalInativos}</span>
+              <div className="flex justify-center">
+                <div className="w-full max-w-2xl border border-black bg-white shadow-md">
+                  <div className="bg-slate-900 text-white border-b border-black py-2 text-center font-bold uppercase text-[12px] tracking-widest">RESUMO CONSOLIDADO (GERAL)</div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-black">
+                    <div className="p-4 text-center border-b md:border-b-0 border-black">
+                      <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Total Ativos</p>
+                      <p className="text-2xl font-black text-emerald-600">{stats.global.totalAtivos}</p>
                     </div>
-                  </div>
-                </div>
-
-                {/* Resumo do Dia Card */}
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="bg-blue-600 p-4 text-white">
-                    <h3 className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
-                      <Clock size={18} /> Resumo do Dia
-                    </h3>
-                  </div>
-                  <div className="p-4 space-y-6">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
-                        <span className="text-[10px] font-black text-blue-400 uppercase block mb-1">Motoristas</span>
-                        <span className="text-2xl font-black text-blue-700">{stats.motoristas}</span>
-                      </div>
-                      <div className="p-4 bg-orange-50 rounded-xl border border-orange-100">
-                        <span className="text-[10px] font-black text-orange-400 uppercase block mb-1">Coletores</span>
-                        <span className="text-2xl font-black text-orange-700">{stats.coletores}</span>
-                      </div>
+                    <div className="p-4 text-center border-b md:border-b-0 border-black">
+                      <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Total Inativos</p>
+                      <p className="text-2xl font-black text-red-600">{stats.global.totalInativos}</p>
                     </div>
-
-                    <div className="p-4 bg-slate-900 rounded-xl text-white">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">Status da Escala</span>
-                        <span className={cn(
-                          "text-[9px] font-black px-2 py-0.5 rounded-full uppercase",
-                          stats.counts['Reserva'] >= targetReserve ? "bg-emerald-500" : "bg-red-500"
-                        )}>
-                          {stats.counts['Reserva'] >= targetReserve ? "Otimizado" : "Déficit"}
-                        </span>
-                      </div>
-                      <p className="text-xs font-medium leading-relaxed">
-                        A escala possui <span className="text-emerald-400 font-bold">{stats.counts['Reserva']}</span> em reserva. 
-                        A meta é <span className="text-blue-400 font-bold">{targetReserve}</span>.
-                        {stats.counts['Reserva'] < targetReserve 
-                          ? ` Faltam ${targetReserve - stats.counts['Reserva']} para a meta. Recomendado contratar.` 
-                          : " Cobertura de reserva garantida."}
-                      </p>
+                    <div className="p-4 text-center border-r-0 md:border-r border-black">
+                      <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Motoristas</p>
+                      <p className="text-2xl font-black text-slate-800">{stats.motoristas}</p>
+                    </div>
+                    <div className="p-4 text-center">
+                      <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Coletores</p>
+                      <p className="text-2xl font-black text-slate-800">{stats.coletores}</p>
                     </div>
                   </div>
                 </div>
@@ -1242,6 +1342,14 @@ export default function App() {
                             <option value="Coletor">Coletor</option>
                             <option value="Motorista">Motorista</option>
                           </select>
+                          <select 
+                            className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                            value={newEmployee.coletaType}
+                            onChange={e => setNewEmployee({...newEmployee, coletaType: e.target.value as ColetaType})}
+                          >
+                            <option value="COLETA 1">COLETA 1</option>
+                            <option value="COLETA 2">COLETA 2</option>
+                          </select>
                         </div>
                         <div className="flex justify-end gap-2 mt-3">
                           <button onClick={() => setIsAddingEmployee(false)} className="px-3 py-1.5 text-xs font-bold text-slate-500">Cancelar</button>
@@ -1309,7 +1417,7 @@ export default function App() {
 
                     {isAddingSector && (
                       <div className="p-4 bg-blue-50 border-b border-blue-100 space-y-3">
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-3 gap-2">
                           <input 
                             type="text" 
                             placeholder="Nome do Setor"
@@ -1319,11 +1427,27 @@ export default function App() {
                           />
                           <select 
                             className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
-                            value={newSector.shift}
-                            onChange={e => setNewSector({...newSector, shift: e.target.value as '1' | '2'})}
+                            value={newSector.period}
+                            onChange={e => setNewSector({...newSector, period: e.target.value as 'Diurno' | 'Noturno'})}
+                          >
+                            <option value="Diurno">Diurno</option>
+                            <option value="Noturno">Noturno</option>
+                          </select>
+                          <select 
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.schedule}
+                            onChange={e => setNewSector({...newSector, schedule: e.target.value as '1' | '2'})}
                           >
                             <option value="1">1º Horário</option>
                             <option value="2">2º Horário</option>
+                          </select>
+                          <select 
+                            className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                            value={newSector.type}
+                            onChange={e => setNewSector({...newSector, type: e.target.value as ColetaType})}
+                          >
+                            <option value="COLETA 1">COLETA 1</option>
+                            <option value="COLETA 2">COLETA 2</option>
                           </select>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -1354,7 +1478,7 @@ export default function App() {
                         <div key={s.id} className="p-3 border-b border-slate-50 flex items-center justify-between hover:bg-slate-50">
                           <div>
                             <p className="text-xs font-bold">{s.name}</p>
-                            <p className="text-[10px] text-slate-500 font-medium">{s.shift}º Horário | {s.requiredCollectors} COL / {s.requiredDrivers} MOT</p>
+                            <p className="text-[10px] text-slate-500 font-medium">{s.period} | {s.schedule}º Horário | {s.requiredCollectors} COL / {s.requiredDrivers} MOT</p>
                           </div>
                           <button onClick={() => deleteSector(s.id)} className="text-slate-300 hover:text-red-500">
                             <X size={14} />
@@ -1417,17 +1541,17 @@ export default function App() {
         <div className="flex items-center justify-around">
           <div className="text-center">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Ativos</span>
-            <span className="text-sm font-black text-emerald-600">{stats.totalAtivos}</span>
+            <span className="text-sm font-black text-emerald-600">{stats.global.totalAtivos}</span>
           </div>
           <div className="w-px h-6 bg-slate-100" />
           <div className="text-center">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Reserva</span>
-            <span className="text-sm font-black text-blue-600">{stats.counts['Reserva']}</span>
+            <span className="text-sm font-black text-blue-600">{stats.global.counts['Reserva']}</span>
           </div>
           <div className="w-px h-6 bg-slate-100" />
           <div className="text-center">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Faltas</span>
-            <span className="text-sm font-black text-red-600">{stats.counts['Falta']}</span>
+            <span className="text-sm font-black text-red-600">{stats.global.counts['Falta']}</span>
           </div>
         </div>
       </footer>
@@ -1453,22 +1577,46 @@ export default function App() {
               </div>
               
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Turno / Horário</label>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Período</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button 
-                    onClick={() => setEscalaForm({...escalaForm, shift: '1'})}
+                    onClick={() => setEscalaForm({...escalaForm, period: 'Diurno'})}
                     className={cn(
                       "py-3 rounded-xl text-xs font-black uppercase border transition-all",
-                      escalaForm.shift === '1' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                      escalaForm.period === 'Diurno' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                    )}
+                  >
+                    Diurno
+                  </button>
+                  <button 
+                    onClick={() => setEscalaForm({...escalaForm, period: 'Noturno'})}
+                    className={cn(
+                      "py-3 rounded-xl text-xs font-black uppercase border transition-all",
+                      escalaForm.period === 'Noturno' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                    )}
+                  >
+                    Noturno
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Horário</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button 
+                    onClick={() => setEscalaForm({...escalaForm, schedule: '1'})}
+                    className={cn(
+                      "py-3 rounded-xl text-xs font-black uppercase border transition-all",
+                      escalaForm.schedule === '1' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
                     )}
                   >
                     1º Horário
                   </button>
                   <button 
-                    onClick={() => setEscalaForm({...escalaForm, shift: '2'})}
+                    onClick={() => setEscalaForm({...escalaForm, schedule: '2'})}
                     className={cn(
                       "py-3 rounded-xl text-xs font-black uppercase border transition-all",
-                      escalaForm.shift === '2' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                      escalaForm.schedule === '2' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
                     )}
                   >
                     2º Horário

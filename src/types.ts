@@ -14,6 +14,8 @@ export type EmployeeStatus =
 
 export type EmployeeRole = 'Motorista' | 'Coletor';
 
+export type ColetaType = 'COLETA 1' | 'COLETA 2';
+
 export interface Employee {
   id: string;
   name: string;
@@ -21,13 +23,15 @@ export interface Employee {
   role: EmployeeRole;
   status: EmployeeStatus;
   isDemitted?: boolean; // For the "Gestão" inactivation
+  coletaType: ColetaType;
 }
 
 export interface Sector {
   id: string;
   name: string;
-  type: string; // e.g., 'COLETA 1', 'COLETA 2'
-  shift: '1' | '2';
+  type: ColetaType;
+  period: 'Diurno' | 'Noturno';
+  schedule: '1' | '2';
   requiredCollectors: number;
   requiredDrivers: number;
 }
@@ -48,7 +52,8 @@ export interface Assignment {
 export interface DailyScale {
   id: string;
   date: string;
-  shift: '1' | '2';
+  period: 'Diurno' | 'Noturno';
+  schedule: '1' | '2';
   assignments: Assignment[];
   createdAt: string;
 }

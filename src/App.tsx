@@ -10,7 +10,9 @@ import {
   DragStartEvent,
   DragOverEvent,
   DragEndEvent,
-  defaultDropAnimationSideEffects
+  defaultDropAnimationSideEffects,
+  useDraggable,
+  useDroppable
 } from '@dnd-kit/core';
 import { 
   arrayMove, 
@@ -37,7 +39,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Employee, Sector, Vehicle, Assignment, EmployeeStatus, EmployeeRole } from './types';
+import { Employee, Sector, Vehicle, Assignment, EmployeeStatus, EmployeeRole, DailyScale } from './types';
 import { cn } from './lib/utils';
 
 // --- Mock Data ---
@@ -80,6 +82,7 @@ const StatusBadge = ({ status }: { status: EmployeeStatus }) => {
     'Abandono': 'bg-black text-white border-gray-800',
     'Outros': 'bg-indigo-100 text-indigo-800 border-indigo-200',
     'INSS': 'bg-pink-100 text-pink-800 border-pink-200',
+    'Inativo': 'bg-slate-200 text-slate-700 border-slate-300',
   };
 
   return (
@@ -89,17 +92,29 @@ const StatusBadge = ({ status }: { status: EmployeeStatus }) => {
   );
 };
 
-const StatusZone = ({ status, count }: { status: EmployeeStatus, count: number }) => {
+const StatusZone = ({ status, count, active, onClick }: { status: EmployeeStatus, count: number, active?: boolean, onClick?: () => void, key?: React.Key }) => {
+  const { setNodeRef, isOver } = useDroppable({ id: `status-${status}` });
   return (
     <div 
-      id={`status-${status}`}
+      ref={setNodeRef}
+      onClick={onClick}
       className={cn(
-        "p-2 border border-dashed rounded-lg flex flex-col items-center justify-center gap-1 transition-all hover:bg-slate-50",
-        "border-slate-200 bg-white"
+        "p-1.5 border border-dashed rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer",
+        isOver ? "border-emerald-500 bg-emerald-50 shadow-inner" : "border-slate-200 bg-white hover:bg-slate-50",
+        active && "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600"
       )}
     >
       <StatusBadge status={status} />
-      <span className="text-[10px] font-black text-slate-400">{count}</span>
+      <span className="text-[9px] font-black text-slate-400">{count}</span>
+    </div>
+  );
+};
+
+const DroppableContainer = ({ id, children, className }: { id: string, children: React.ReactNode, className?: string, key?: React.Key }) => {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div ref={setNodeRef} className={cn(className, isOver && "ring-2 ring-emerald-500 ring-inset")}>
+      {children}
     </div>
   );
 };
@@ -115,32 +130,45 @@ const DraggableEmployee = ({
   compact?: boolean,
   onStatusChange?: (id: string, status: EmployeeStatus) => void
 }) => {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: employee.id,
+  });
+
+  const style = transform ? {
+    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+  } : undefined;
+
   const [showStatusMenu, setShowStatusMenu] = useState(false);
 
   const statuses: EmployeeStatus[] = [
     'Escalado', 'Falta', 'Declaração', 'Atestado', 'Suspenso', 
-    'Reserva', 'SESMT', 'Férias', 'Abandono', 'Outros', 'INSS'
+    'Reserva', 'SESMT', 'Férias', 'Abandono', 'Outros', 'INSS', 'Inativo'
   ];
 
   return (
     <div 
+      ref={setNodeRef}
+      style={style}
+      {...listeners}
+      {...attributes}
       className={cn(
         "relative flex items-center justify-between bg-white border rounded shadow-sm cursor-grab active:cursor-grabbing hover:border-emerald-400 transition-colors group",
-        compact ? "p-1.5 mb-1" : "p-2",
-        isOverlay && "opacity-80 shadow-lg border-emerald-500"
+        compact ? "p-1 mb-0.5" : "p-1.5",
+        isDragging && "opacity-30",
+        isOverlay && "opacity-80 shadow-lg border-emerald-500 z-50"
       )}
     >
       <div className="flex flex-col overflow-hidden min-w-0 flex-1">
-        <span className={cn("font-bold text-slate-900 truncate leading-tight", compact ? "text-[10px]" : "text-xs")}>
-          {employee.name}
+        <span className={cn("font-black text-slate-900 truncate leading-tight", compact ? "text-[11px]" : "text-xs")}>
+          {employee.matricula}
         </span>
-        <div className="flex items-center gap-1.5">
-          <span className={cn("font-mono text-slate-500", compact ? "text-[8px]" : "text-[10px]")}>
-            #{employee.matricula}
+        <div className="flex items-center gap-1">
+          <span className={cn("font-bold text-slate-500 truncate", compact ? "text-[8px]" : "text-[9px]")}>
+            {employee.name}
           </span>
           <span className={cn(
-            "font-black px-1 rounded uppercase tracking-tighter", 
-            compact ? "text-[7px]" : "text-[9px]",
+            "font-black px-1 rounded uppercase tracking-tighter shrink-0", 
+            compact ? "text-[6px]" : "text-[8px]",
             employee.role === 'Motorista' ? 'bg-blue-50 text-blue-700' : 'bg-orange-50 text-orange-700'
           )}>
             {compact ? employee.role[0] : employee.role}
@@ -148,7 +176,7 @@ const DraggableEmployee = ({
         </div>
       </div>
       
-      <div className="flex items-center gap-1 ml-1">
+      <div className="flex items-center gap-0.5 ml-1">
         <div className="relative">
           <button 
             onClick={(e) => {
@@ -201,12 +229,19 @@ export default function App() {
     }))
   );
   
-  const [activeTab, setActiveTab] = useState<'escala' | 'gestao' | 'resumo'>('escala');
+  const [activeTab, setActiveTab] = useState<'escala' | 'gestao' | 'resumo' | 'historico'>('escala');
   const [currentShift, setCurrentShift] = useState<'1' | '2'>('1');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<EmployeeRole | 'Todos'>('Todos');
+  const [statusFilter, setStatusFilter] = useState<EmployeeStatus | 'Todos'>('Reserva');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Escala Operacional State
+  const [scalesHistory, setScalesHistory] = useState<DailyScale[]>([]);
+  const [isOpeningEscala, setIsOpeningEscala] = useState(false);
+  const [escalaForm, setEscalaForm] = useState({ date: format(new Date(), 'yyyy-MM-dd'), shift: '1' as '1' | '2' });
+  const [currentEscala, setCurrentEscala] = useState<{ date: string, shift: '1' | '2' } | null>(null);
 
   // CRUD State
   const [isAddingEmployee, setIsAddingEmployee] = useState(false);
@@ -234,14 +269,16 @@ export default function App() {
   );
 
   const filteredEmployees = useMemo(() => {
-    // Only show employees that are NOT assigned to any sector
+    // Only show employees that are NOT assigned to any sector AND NOT demitted
     const assignedIds = assignments.flatMap(a => [a.driverId, ...a.collectorIds].filter(Boolean));
     return employees.filter(e => 
+      !e.isDemitted &&
       !assignedIds.includes(e.id) && 
+      (statusFilter === 'Todos' || e.status === statusFilter) &&
       (roleFilter === 'Todos' || e.role === roleFilter) &&
       (e.name.toLowerCase().includes(searchTerm.toLowerCase()) || e.matricula.includes(searchTerm))
     );
-  }, [employees, assignments, searchTerm, roleFilter]);
+  }, [employees, assignments, searchTerm, roleFilter, statusFilter]);
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id as string);
@@ -325,10 +362,14 @@ export default function App() {
     }
   };
 
+  const toggleDemission = (id: string) => {
+    setEmployees(prev => prev.map(e => e.id === id ? { ...e, isDemitted: !e.isDemitted } : e));
+  };
+
   const addEmployee = () => {
     if (!newEmployee.name || !newEmployee.matricula) return;
     const id = Math.random().toString(36).substr(2, 9);
-    setEmployees(prev => [...prev, { ...newEmployee, id, status: 'Reserva' }]);
+    setEmployees(prev => [...prev, { ...newEmployee, id, status: 'Reserva', isDemitted: false }]);
     setNewEmployee({ name: '', matricula: '', role: 'Coletor' });
     setIsAddingEmployee(false);
   };
@@ -371,12 +412,12 @@ export default function App() {
   const stats = useMemo(() => {
     const counts: Record<EmployeeStatus, number> = {
       'Escalado': 0, 'Falta': 0, 'Declaração': 0, 'Atestado': 0, 'Suspenso': 0,
-      'Reserva': 0, 'SESMT': 0, 'Férias': 0, 'Abandono': 0, 'Outros': 0, 'INSS': 0
+      'Reserva': 0, 'SESMT': 0, 'Férias': 0, 'Abandono': 0, 'Outros': 0, 'INSS': 0, 'Inativo': 0
     };
     employees.forEach(e => counts[e.status]++);
     
     const totalAtivos = counts['Escalado'] + counts['Falta'] + counts['Declaração'] + counts['Atestado'] + counts['Suspenso'] + counts['Reserva'] + counts['SESMT'];
-    const totalInativos = counts['Férias'] + counts['Abandono'] + counts['Outros'] + counts['INSS'];
+    const totalInativos = counts['Férias'] + counts['Abandono'] + counts['Outros'] + counts['INSS'] + counts['Inativo'];
     
     const motoristas = employees.filter(e => e.role === 'Motorista');
     const coletores = employees.filter(e => e.role === 'Coletor');
@@ -384,10 +425,51 @@ export default function App() {
     return { counts, totalAtivos, totalInativos, motoristas: motoristas.length, coletores: coletores.length };
   }, [employees]);
 
+  const handleOpenEscala = () => {
+    // 1. Save current state to history if there's a current Escala
+    if (currentEscala && assignments.length > 0) {
+      const newScale: DailyScale = {
+        id: Math.random().toString(36).substr(2, 9),
+        date: currentEscala.date,
+        shift: currentEscala.shift,
+        assignments: [...assignments],
+        createdAt: new Date().toISOString()
+      };
+      setScalesHistory(prev => [newScale, ...prev]);
+    }
+
+    // 2. Set new Escala
+    setCurrentEscala({ date: escalaForm.date, shift: escalaForm.shift });
+    setCurrentShift(escalaForm.shift);
+    setIsOpeningEscala(false);
+
+    // 3. Reset assignments
+    setAssignments(sectors.map(s => ({
+      sectorId: s.id,
+      vehicleId: null,
+      substituteVehicleId: null,
+      driverId: null,
+      collectorIds: []
+    })));
+
+    // 4. Reset employees: Active ones (Escalado, Reserva) go to Reserva.
+    // Others (Falta, Atestado, Inativo, etc.) stay as they are.
+    setEmployees(prev => prev.map(e => {
+      if (e.status === 'Escalado') {
+        return { ...e, status: 'Reserva' };
+      }
+      return e;
+    }));
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
       {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-inner">
@@ -428,12 +510,34 @@ export default function App() {
             >
               <Settings size={18} /> Gestão
             </button>
+            <button 
+              onClick={() => setActiveTab('historico')}
+              className={cn(
+                "px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-2",
+                activeTab === 'historico' ? "bg-slate-100 text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              <Clock size={18} /> Histórico
+            </button>
           </nav>
 
           <div className="flex items-center gap-4">
+            <button 
+              onClick={() => setIsOpeningEscala(true)}
+              className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-colors shadow-sm"
+            >
+              <Plus size={14} /> Abrir Escala Operacional
+            </button>
             <div className="hidden sm:flex flex-col items-end">
-              <span className="text-xs font-bold">{format(new Date(), "dd 'de' MMMM, yyyy", { locale: ptBR })}</span>
-              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">Período Noturno</span>
+              <span className="text-xs font-bold">
+                {currentEscala 
+                  ? format(new Date(currentEscala.date + 'T12:00:00'), "dd 'de' MMMM, yyyy", { locale: ptBR })
+                  : format(new Date(), "dd 'de' MMMM, yyyy", { locale: ptBR })
+                }
+              </span>
+              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">
+                {currentEscala ? `Turno ${currentEscala.shift}` : 'Selecione uma Escala'}
+              </span>
             </div>
             <button 
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -471,6 +575,74 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 overflow-hidden flex flex-col md:flex-row">
+        {activeTab === 'historico' && (
+          <div className="flex-1 overflow-y-auto p-4 md:p-8">
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-black tracking-tight text-slate-800 uppercase italic">Histórico de Escalas</h2>
+                <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-500 shadow-sm">
+                  Total: {scalesHistory.length} Escalas
+                </div>
+              </div>
+
+              {scalesHistory.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-4 shadow-sm">
+                  <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto">
+                    <Clock size={32} className="text-slate-300" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-700">Nenhuma escala salva</h3>
+                    <p className="text-sm text-slate-500">As escalas aparecerão aqui após você "Abrir uma nova Escala Operacional"</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4">
+                  {scalesHistory.map(scale => (
+                    <div key={scale.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-all group">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 bg-emerald-50 rounded-lg flex flex-col items-center justify-center text-emerald-700 border border-emerald-100">
+                            <span className="text-[10px] font-black uppercase leading-none">Turno</span>
+                            <span className="text-xl font-black leading-none">{scale.shift}</span>
+                          </div>
+                          <div>
+                            <h4 className="font-black text-slate-800 uppercase italic">
+                              {format(new Date(scale.date + 'T12:00:00'), "dd 'de' MMMM, yyyy", { locale: ptBR })}
+                            </h4>
+                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                              Criada em: {format(new Date(scale.createdAt), "dd/MM/yyyy HH:mm")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button 
+                            onClick={() => {
+                              // Logic to "View" or "Reopen" could go here
+                              alert('Funcionalidade de visualização detalhada em desenvolvimento.');
+                            }}
+                            className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors"
+                          >
+                            Visualizar
+                          </button>
+                          <button 
+                            onClick={() => {
+                              // Simple print for now
+                              window.print();
+                            }}
+                            className="p-2 text-slate-400 hover:text-emerald-600 transition-colors"
+                          >
+                            <Plus size={18} className="rotate-45" /> {/* Using Plus as a placeholder for print or more actions */}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'escala' && (
           <DndContext 
             sensors={sensors}
@@ -479,7 +651,7 @@ export default function App() {
             onDragEnd={handleDragEnd}
           >
             {/* Left Sidebar: Employee Pool - Now more compact */}
-            <aside className="w-full md:w-72 bg-white border-r border-slate-200 flex flex-col h-[45vh] md:h-auto">
+            <aside className="w-full md:w-72 bg-white border-r border-slate-200 flex flex-col h-[45vh] md:h-auto no-print">
               <div className="p-3 border-b border-slate-100 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="font-bold text-xs flex items-center gap-2 text-slate-700">
@@ -522,7 +694,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div id="pool" className="flex-1 overflow-y-auto p-2 space-y-1 bg-slate-50/30">
+              <DroppableContainer id="pool" className="flex-1 overflow-y-auto p-2 space-y-1 bg-slate-50/30">
                 {filteredEmployees.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-8 text-slate-400 text-center px-2">
                     <Users size={24} className="mb-1 opacity-20" />
@@ -530,7 +702,7 @@ export default function App() {
                   </div>
                 ) : (
                   filteredEmployees.map(emp => (
-                    <div key={emp.id} id={emp.id}>
+                    <div key={emp.id}>
                       <DraggableEmployee 
                         employee={emp} 
                         compact={true} 
@@ -539,18 +711,104 @@ export default function App() {
                     </div>
                   ))
                 )}
-              </div>
+              </DroppableContainer>
 
               {/* Status Zones */}
-              <div className="p-2 border-t border-slate-100 bg-slate-50/50">
-                <p className="text-[9px] font-black text-slate-400 uppercase mb-2 px-1">Zonas de Status (Arraste aqui)</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <StatusZone status="Falta" count={stats.counts['Falta']} />
-                  <StatusZone status="Atestado" count={stats.counts['Atestado']} />
-                  <StatusZone status="Declaração" count={stats.counts['Declaração']} />
-                  <StatusZone status="Suspenso" count={stats.counts['Suspenso']} />
-                  <StatusZone status="INSS" count={stats.counts['INSS']} />
-                  <StatusZone status="SESMT" count={stats.counts['SESMT']} />
+              <div className="p-2 border-t border-slate-100 bg-slate-50/50 space-y-4">
+                {/* Ativos Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-2 px-1">
+                    <p className="text-[9px] font-black text-emerald-600 uppercase flex items-center gap-1">
+                      <CheckCircle2 size={10} /> Ativos
+                    </p>
+                    <span className="text-[9px] font-black text-slate-400">{stats.totalAtivos}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <StatusZone 
+                      status="Escalado" 
+                      count={stats.counts['Escalado']} 
+                      active={statusFilter === 'Escalado'}
+                      onClick={() => setStatusFilter(statusFilter === 'Escalado' ? 'Reserva' : 'Escalado')}
+                    />
+                    <StatusZone 
+                      status="Falta" 
+                      count={stats.counts['Falta']} 
+                      active={statusFilter === 'Falta'}
+                      onClick={() => setStatusFilter(statusFilter === 'Falta' ? 'Reserva' : 'Falta')}
+                    />
+                    <StatusZone 
+                      status="Declaração" 
+                      count={stats.counts['Declaração']} 
+                      active={statusFilter === 'Declaração'}
+                      onClick={() => setStatusFilter(statusFilter === 'Declaração' ? 'Reserva' : 'Declaração')}
+                    />
+                    <StatusZone 
+                      status="Atestado" 
+                      count={stats.counts['Atestado']} 
+                      active={statusFilter === 'Atestado'}
+                      onClick={() => setStatusFilter(statusFilter === 'Atestado' ? 'Reserva' : 'Atestado')}
+                    />
+                    <StatusZone 
+                      status="Suspenso" 
+                      count={stats.counts['Suspenso']} 
+                      active={statusFilter === 'Suspenso'}
+                      onClick={() => setStatusFilter(statusFilter === 'Suspenso' ? 'Reserva' : 'Suspenso')}
+                    />
+                    <StatusZone 
+                      status="Reserva" 
+                      count={stats.counts['Reserva']} 
+                      active={statusFilter === 'Reserva'}
+                      onClick={() => setStatusFilter('Reserva')}
+                    />
+                    <StatusZone 
+                      status="SESMT" 
+                      count={stats.counts['SESMT']} 
+                      active={statusFilter === 'SESMT'}
+                      onClick={() => setStatusFilter(statusFilter === 'SESMT' ? 'Reserva' : 'SESMT')}
+                    />
+                  </div>
+                </div>
+
+                {/* Inativos Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-2 px-1">
+                    <p className="text-[9px] font-black text-slate-600 uppercase flex items-center gap-1">
+                      <AlertCircle size={10} /> Inativos
+                    </p>
+                    <span className="text-[9px] font-black text-slate-400">{stats.totalInativos}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <StatusZone 
+                      status="Férias" 
+                      count={stats.counts['Férias']} 
+                      active={statusFilter === 'Férias'}
+                      onClick={() => setStatusFilter(statusFilter === 'Férias' ? 'Reserva' : 'Férias')}
+                    />
+                    <StatusZone 
+                      status="Abandono" 
+                      count={stats.counts['Abandono']} 
+                      active={statusFilter === 'Abandono'}
+                      onClick={() => setStatusFilter(statusFilter === 'Abandono' ? 'Reserva' : 'Abandono')}
+                    />
+                    <StatusZone 
+                      status="Outros" 
+                      count={stats.counts['Outros']} 
+                      active={statusFilter === 'Outros'}
+                      onClick={() => setStatusFilter(statusFilter === 'Outros' ? 'Reserva' : 'Outros')}
+                    />
+                    <StatusZone 
+                      status="INSS" 
+                      count={stats.counts['INSS']} 
+                      active={statusFilter === 'INSS'}
+                      onClick={() => setStatusFilter(statusFilter === 'INSS' ? 'Reserva' : 'INSS')}
+                    />
+                    <StatusZone 
+                      status="Inativo" 
+                      count={stats.counts['Inativo']} 
+                      active={statusFilter === 'Inativo'}
+                      onClick={() => setStatusFilter(statusFilter === 'Inativo' ? 'Reserva' : 'Inativo')}
+                    />
+                  </div>
                 </div>
               </div>
             </aside>
@@ -558,7 +816,7 @@ export default function App() {
             {/* Center: Scale Board - Now taking more space */}
             <section className="flex-1 overflow-y-auto p-3 md:p-5 bg-slate-100/50">
               <div className="max-w-6xl mx-auto space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
                   <div className="flex items-center gap-4">
                     <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
                       <MapPin className="text-emerald-600" size={20} /> ESCALA DIÁRIA
@@ -586,6 +844,12 @@ export default function App() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button 
+                      onClick={handlePrint}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold shadow-sm hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Plus size={14} className="rotate-45" /> Imprimir
+                    </button>
+                    <button 
                       onClick={() => setAssignments(prev => prev.map(a => ({ ...a, driverId: null, collectorIds: [] })))}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold shadow-sm hover:bg-slate-50"
                     >
@@ -597,16 +861,25 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* Print Header */}
+                <div className="hidden print-only mb-6 text-center border-b-2 border-slate-900 pb-4">
+                  <h1 className="text-2xl font-black uppercase italic tracking-tighter">SOLURB - ESCALA DE COLETA</h1>
+                  <div className="flex justify-center gap-8 mt-2 font-bold uppercase text-xs">
+                    <span>DATA: {currentEscala ? format(new Date(currentEscala.date + 'T12:00:00'), "dd/MM/yyyy") : format(new Date(), "dd/MM/yyyy")}</span>
+                    <span>TURNO: {currentEscala ? currentEscala.shift : currentShift}º HORÁRIO</span>
+                  </div>
+                </div>
+
                 {/* Grid of Sectors */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {sectors.filter(s => s.shift === currentShift).map(sector => {
                     const assignment = assignments.find(a => a.sectorId === sector.id);
                     const driver = employees.find(e => e.id === assignment?.driverId);
-                    const collectors = assignment?.collectorIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
+                    const collectors = (assignment?.collectorIds || []).map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
                     const vehicle = vehicles[sectors.indexOf(sector) % vehicles.length] || { prefix: 'S/V' };
 
                     return (
-                      <div 
+                      <DroppableContainer 
                         key={sector.id} 
                         id={`sector-${sector.id}`}
                         className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col"
@@ -681,7 +954,7 @@ export default function App() {
                             )}
                           </div>
                         </div>
-                      </div>
+                      </DroppableContainer>
                     );
                   })}
                 </div>
@@ -764,6 +1037,7 @@ export default function App() {
                       { label: 'Abandono', count: stats.counts['Abandono'] },
                       { label: 'Outros', count: stats.counts['Outros'] },
                       { label: 'INSS', count: stats.counts['INSS'] },
+                      { label: 'Inativo', count: stats.counts['Inativo'] },
                     ].map(item => (
                       <div key={item.label} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
                         <span className="text-xs font-bold text-slate-500">{item.label}</span>
@@ -910,11 +1184,23 @@ export default function App() {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {employees.map(emp => (
-                            <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
+                            <tr key={emp.id} className={cn("hover:bg-slate-50 transition-colors", emp.isDemitted && "opacity-50 bg-slate-50")}>
                               <td className="px-4 py-3 text-xs font-mono font-bold text-slate-500">{emp.matricula}</td>
-                              <td className="px-4 py-3 text-xs font-bold">{emp.name}</td>
+                              <td className="px-4 py-3 text-xs font-bold">
+                                {emp.name}
+                                {emp.isDemitted && <span className="ml-2 text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full uppercase font-black">Inativo (Demitido)</span>}
+                              </td>
                               <td className="px-4 py-3 text-xs font-medium text-slate-600">{emp.role}</td>
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
+                                <button 
+                                  onClick={() => toggleDemission(emp.id)} 
+                                  className={cn(
+                                    "text-[10px] font-bold px-2 py-1 rounded transition-colors",
+                                    emp.isDemitted ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                  )}
+                                >
+                                  {emp.isDemitted ? 'Reativar' : 'Inativar'}
+                                </button>
                                 <button onClick={() => deleteEmployee(emp.id)} className="text-slate-300 hover:text-red-500 transition-colors">
                                   <X size={14} />
                                 </button>
@@ -1049,7 +1335,7 @@ export default function App() {
       </main>
 
       {/* Footer / Mobile Quick Stats */}
-      <footer className="bg-white border-t border-slate-200 p-3 md:hidden">
+      <footer className="bg-white border-t border-slate-200 p-3 md:hidden no-print">
         <div className="flex items-center justify-around">
           <div className="text-center">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Ativos</span>
@@ -1067,6 +1353,76 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Modals */}
+      {isOpeningEscala && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-100 bg-emerald-600 text-white">
+              <h2 className="text-xl font-black uppercase italic tracking-tight">Abrir Nova Escala Operacional</h2>
+              <p className="text-emerald-100 text-xs font-medium">Inicie uma nova escala diária</p>
+            </div>
+            
+            <div className="p-6 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Data da Escala</label>
+                <input 
+                  type="date" 
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                  value={escalaForm.date}
+                  onChange={e => setEscalaForm({...escalaForm, date: e.target.value})}
+                />
+              </div>
+              
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Turno / Horário</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button 
+                    onClick={() => setEscalaForm({...escalaForm, shift: '1'})}
+                    className={cn(
+                      "py-3 rounded-xl text-xs font-black uppercase border transition-all",
+                      escalaForm.shift === '1' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                    )}
+                  >
+                    1º Horário
+                  </button>
+                  <button 
+                    onClick={() => setEscalaForm({...escalaForm, shift: '2'})}
+                    className={cn(
+                      "py-3 rounded-xl text-xs font-black uppercase border transition-all",
+                      escalaForm.shift === '2' ? "bg-emerald-600 border-emerald-600 text-white shadow-md" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                    )}
+                  >
+                    2º Horário
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 flex gap-3">
+                <AlertCircle size={18} className="text-amber-600 shrink-0" />
+                <p className="text-[10px] text-amber-800 font-medium leading-relaxed">
+                  Ao abrir uma nova Escala Operacional, a escala atual será salva no histórico e os colaboradores ativos retornarão para a reserva.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-3">
+              <button 
+                onClick={() => setIsOpeningEscala(false)}
+                className="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-100 rounded-xl transition-colors"
+              >
+                Cancelar
+              </button>
+              <button 
+                onClick={handleOpenEscala}
+                className="flex-1 py-3 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200"
+              >
+                Confirmar Abertura
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

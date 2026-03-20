@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  main {
+    overflow: visible !important;
+    display: block !important;
+  }
+  aside {
+    display: none !important;
+  }
+  section {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+  .max-w-6xl {
+    max-width: 100% !important;
+  }
+  .bg-slate-100\/50 {
+    background: white !important;
+  }
+  .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl {
+    box-shadow: none !important;
+  }
+  .border {
+    border-color: #e2e8f0 !important;
+  }
+}
+
+.print-only {
+  display: none;
+}

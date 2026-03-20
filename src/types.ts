@@ -9,7 +9,8 @@ export type EmployeeStatus =
   | 'Férias' 
   | 'Abandono' 
   | 'Outros' 
-  | 'INSS';
+  | 'INSS'
+  | 'Inativo';
 
 export type EmployeeRole = 'Motorista' | 'Coletor';
 
@@ -19,6 +20,7 @@ export interface Employee {
   matricula: string;
   role: EmployeeRole;
   status: EmployeeStatus;
+  isDemitted?: boolean; // For the "Gestão" inactivation
 }
 
 export interface Sector {
@@ -44,6 +46,9 @@ export interface Assignment {
 }
 
 export interface DailyScale {
+  id: string;
   date: string;
+  shift: '1' | '2';
   assignments: Assignment[];
+  createdAt: string;
 }
